@@ -32,28 +32,102 @@ Also includes:
 
 ---
 
-## Step 2: Open the Project in Android Studio
+## Step 2: Prepare Your Computer (Pick One)
 
-1. Install [Android Studio](https://developer.android.com/studio) (if you don't have it yet).
+### Option A — Android SDK Command-Line Tools Only (No Android Studio Needed)
+
+You only need **JDK 17** and the **Android SDK command-line tools** (~150 MB instead of the full Android Studio IDE).
+
+1. **Install JDK 17:**
+   - **Windows (PowerShell):** `winget install EclipseAdoptium.Temurin.17.JDK`
+   - **macOS (Homebrew):** `brew install --cask temurin@17`
+   - **Ubuntu/Debian Linux:** `sudo apt update && sudo apt install openjdk-17-jdk`
+
+   Verify with `java -version` (should show `17`).
+
+2. **Install Android Command-Line Tools:**
+   - **macOS (Homebrew):**
+     ```bash
+     brew install --cask android-commandlinetools
+     export ANDROID_HOME="$(brew --prefix)/share/android-commandlinetools"
+     export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+     ```
+   - **Windows / Linux:** Download **"Command line tools only"** from <https://developer.android.com/studio#command-tools> and extract it so the folder layout is:
+     - **Windows:** `C:\Android\Sdk\cmdline-tools\latest\bin\sdkmanager.bat`
+     - **Linux:** `$HOME/Android/Sdk/cmdline-tools/latest/bin/sdkmanager`
+     *(Important: rename the extracted `cmdline-tools` inner folder to `latest` inside a parent `cmdline-tools` folder, otherwise `sdkmanager` will complain.)*
+
+     Then set environment variables (in your current terminal, or permanently in System Environment Variables / `~/.bashrc`):
+     - **Windows (PowerShell):**
+       ```powershell
+       $env:ANDROID_HOME = "C:\Android\Sdk"
+       $env:PATH = "$env:ANDROID_HOME\cmdline-tools\latest\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
+       ```
+     - **Linux (bash):**
+       ```bash
+       export ANDROID_HOME="$HOME/Android/Sdk"
+       export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+       ```
+
+3. **Accept licenses and install SDK 35 + Build-Tools + `adb`:**
+   ```bash
+   sdkmanager --licenses
+   sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+   ```
+   *(On Windows, use `sdkmanager.bat` if `sdkmanager` isn't resolved.)*
+
+### Option B — Android Studio
+1. Install [Android Studio](https://developer.android.com/studio).
 2. Open Android Studio → click **Open** → select this folder: **`GarminGlance`**.
 3. Wait 1–3 minutes for **Gradle Sync** to finish (bottom progress bar).
 4. *(If prompted about the Android SDK, click **Install** to download Android SDK 35.)*
 
 ---
 
-## Step 3: Install on Your Samsung Galaxy S24 Ultra
+## Step 3: Build & Install on Your Samsung Galaxy S24 Ultra
 
-### Option A — Directly from Android Studio (Recommended)
-1. On your S24 Ultra: **Settings → About phone → Software information → tap "Build number" 7 times** to unlock Developer options.
-2. Go to **Settings → Developer options → enable "USB debugging"**.
+First, enable **USB debugging** on your S24 Ultra (needed for Options A & B):
+1. **Settings → About phone → Software information → tap "Build number" 7 times** to unlock Developer options.
+2. **Settings → Developer options → enable "USB debugging"**.
 3. Plug your S24 Ultra into your computer with a USB cable and tap **Allow** on the phone prompt.
-4. In Android Studio, pick your Galaxy S24 Ultra in the top device dropdown and press the green **Run (▶)** button.
 
-### Option B — Build an APK and Install Manually
-1. In Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-   *(Or via terminal: `./gradlew assembleDebug` — the APK is saved at `app/build/outputs/apk/debug/app-debug.apk`.)*
-2. Copy `app-debug.apk` to your phone (e.g. via USB or Quick Share) and open it.
-3. If Samsung asks, allow **Install unknown apps** for your Files app, then tap **Install**.
+### Option A — Build & Install Using the Android SDK CLI (No Android Studio)
+1. Confirm your phone is detected:
+   ```bash
+   adb devices
+   ```
+   You should see your device ID followed by **`device`** (if it says `unauthorized`, unlock your phone and tap **Allow**).
+2. From inside the **`GarminGlance`** folder, build **and** install directly to your phone:
+   - **macOS / Linux:**
+     ```bash
+     ./gradlew installDebug
+     ```
+   - **Windows (PowerShell / CMD):**
+     ```powershell
+     .\gradlew.bat installDebug
+     ```
+   *(First run downloads Gradle 8.8 and project dependencies automatically and takes a few minutes. Gradle automatically reads `ANDROID_HOME` — no `local.properties` file required.)*
+3. *(Optional)* Launch the app from your terminal:
+   ```bash
+   adb shell am start -n com.personal.garminglance/.MainActivity
+   ```
+4. **Updating later:** Just run `./gradlew installDebug` (or `.\gradlew.bat installDebug`) again — it updates in place and keeps your encrypted API key.
+
+### Option B — Directly from Android Studio
+1. Pick your Galaxy S24 Ultra in the top device dropdown.
+2. Press the green **Run (▶)** button.
+
+### Option C — Build an APK and Install Manually (No USB Needed)
+1. Build the APK:
+   - **CLI:** `./gradlew assembleDebug` (Windows: `.\gradlew.bat assembleDebug`)
+   - **Android Studio:** **Build → Build Bundle(s) / APK(s) → Build APK(s)**
+2. The APK is saved at:
+   `app/build/outputs/apk/debug/app-debug.apk`
+3. Copy `app-debug.apk` to your phone (e.g. via Quick Share, cloud drive, or USB) and tap it to open.
+4. If Samsung asks, allow **Install unknown apps** for your Files app, then tap **Install**.
+
+> **Tip:** If you already built the APK, you can also install it via `adb` anytime with:
+> `adb install -r app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
