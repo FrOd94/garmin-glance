@@ -4,6 +4,14 @@ A personal-use Android app (Kotlin, Jetpack Compose, Jetpack Glance, WorkManager
 
 ---
 
+## Screenshots
+
+| Home Screen Widget | Configure Widget Screen |
+| :---: | :---: |
+| <img src="docs/screenshots/widget.png" alt="Garmin Glance Home Screen Widget" width="300" /> | <img src="docs/screenshots/app-screen.png" alt="Garmin Glance Configure Widget Screen" width="300" /> |
+
+---
+
 ## What It Offers
 
 Build **multiple independent home screen widgets** with custom data fields and custom time frames across **7 official Garmin Personal API categories**:
