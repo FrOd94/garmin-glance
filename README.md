@@ -1,22 +1,26 @@
-# Garmin Glance — Personal Android App & 4×2 Widget
+# Garmin Glance — Personal Android App & Customizable Widgets
 
 A personal-use Android app (Kotlin, Jetpack Compose, Jetpack Glance, WorkManager) built for your **Samsung Galaxy S24 Ultra**. It connects **directly from your phone** to the official **Garmin Connect Personal API**—no backend server, no Garmin password, and no unofficial libraries.
 
 ---
 
-## What It Shows (4×2 Resizable Dark Widget)
+## What It Offers
 
-1. **Sleep** — Last night's sleep score (`0–100`) and duration (e.g. `7h 24m`)
-2. **Week Distance** — Total daily movement distance from **Monday to today** in `km` (1 decimal place)
-3. **Steps** — Today's steps with progress bar and `%` towards your Garmin daily step goal
-4. **Recovery** — Current **Body Battery** (`0–100`) with color indicator
+Build **multiple independent home screen widgets** with custom data fields and custom time frames across **7 official Garmin Personal API categories**:
+
+1. **Daily & Wellness** — Steps (+ goal progress), distance, total/active calories, stress (avg/max), Body Battery (latest/charged/drained), heart rate (resting/min/max), SpO2, hydration
+2. **Sleep** — Sleep score, duration, and stages (deep, light, REM, awake)
+3. **Recovery & Fitness** — Overnight HRV, HRV status, VO2 Max, fitness age *(note: Training Readiness is not exposed by Garmin's Personal API)*
+4. **Activities** — Count, distance, duration, elevation gain, and calories — **filterable by activity type** (Running, Cycling, Walking, Swimming, Hiking, Strength, etc.)
+5. **Weight & Body** — Weight, body fat %, BMI, and weight-to-goal
+6. **Nutrition** — Logged calories, protein, carbs, fat, and entry count
+7. **Women's Health** — Cycle day, phase, cycle length, and days until next period
 
 Also includes:
-- **"Updated HH:mm"** status line (turns amber **`Old • HH:mm`** when offline or a request fails—keeps your last saved values)
-- **Refresh button** directly on the widget
-- **Missing data** (watch not synced yet) shows **`--`**, never `0`
-- **Expired / rejected key** shows a clear red alert prompting you to paste a new key
-- **Tap anywhere on the widget** to open the app
+- **3 App Tabs:** **Widgets** (manage/edit placed widgets), **Explorer** (fetch any metric on demand with custom start/end dates), and **Settings** (API key, Metric/Imperial units, sync interval, redacted diagnostics)
+- **Flexible scrollable grid:** 2-column grid that scrolls automatically when tiles exceed the widget height
+- **Independent configs:** each placed widget stores its own label, default time frame, tiles, and cached values—so one widget never affects another
+- **Smart sync & offline cache:** deduplicates overlapping API requests, keeps last saved values marked **`Old • HH:mm`** when offline, and shows **`--`** (never `0`) for missing data
 
 ---
 
@@ -133,22 +137,31 @@ First, enable **USB debugging** on your S24 Ultra (needed for Options A & B):
 
 ## Step 4: Connect to Garmin & Verify Your Data
 
-1. Open **Garmin Glance** on your phone.
-2. Paste your **Personal API Key** into the **Personal API Key** field.
+1. Open **Garmin Glance** from your app drawer.
+2. Go to the **Settings** tab and paste your **Personal API Key**.
    - Your key is encrypted using **Android Keystore (AES-256-GCM)** on your device.
    - Backups and cloud transfers are disabled (`allowBackup="false"`).
-   - Keys, bearer tokens, and raw health payloads are **never logged**.
-3. Tap **Save Key & Test Connection**.
-4. You should see **"Connected to Garmin! Metrics updated."** and the 4-metric preview card populate.
-5. *(Optional)* Tap **Show** on **Connection check details** to verify the HTTP status codes and matched JSON field names for each endpoint (no secrets or raw values are displayed).
+   - Keys, bearer tokens, and raw health values are **never logged**.
+3. Choose your preferred **Units** (**Metric** or **Imperial**) and **Background Sync Interval** (`15 min`, `30 min`, `1 hour`, `3 hours`, or `Manual only`).
+4. Tap **Save Key & Test Connection**.
+5. Expand **Connection & Field Diagnostics** to verify HTTP status codes and matched JSON field names (no secrets or raw values are shown).
 
 ---
 
-## Step 5: Add the Widget & Keep Refreshes Reliable on Samsung One UI
+## Step 5: Create a Custom Widget
 
-1. In the app, tap **Add Widget to Home Screen** → confirm **Add**.
-   - *Manual alternative:* Long-press an empty area on your home screen → **Widgets** → **Garmin Glance** → drag **Garmin Metrics (4×2)** onto your screen. Long-press the widget to resize it anytime.
-2. **Important Samsung S24 Ultra setting** (so the 30-minute refresh isn't delayed by One UI battery optimization):
+Each widget you add is configured independently (so you can place, for example, one widget for **Today's Sleep Score** and another for **This Week's Running Distance** without their time frames affecting each other). New widgets start empty until you choose their tiles.
+
+1. In the **Widgets** tab, tap **+ Add New Widget to Home Screen** (or long-press your home screen → **Widgets** → **Garmin Glance** → drag **Garmin Custom Grid**).
+2. In **Configure Widget**:
+   - **Widget label (optional):** give it a short name (e.g. `Sleep` or `Running`).
+   - **Default Time Frame:** choose a preset (**Today**, **Yesterday**, **Mon–Today**, **Last 7d**, **This month**, **Last 30d**, **This year**) or rolling **Custom N** days (`1–365`).
+   - Tap **+ Add Metric** (or **Add 4 starters** for a quick 4-tile setup) and pick metrics from any of the 7 categories.
+   - Tap any added metric to set optional overrides: **Custom tile label**, **Custom time frame**, **Multi-day aggregation** (`Sum` / `Average` / `Min` / `Max` / `Latest`), or **Activity type filter** (e.g. `Running` for Activity metrics).
+   - Reorder tiles with **↑** / **↓** or remove with **✕**.
+3. Tap **Save & Sync Widget**.
+4. **Edit later:** tap the **edit icon** on the widget or open the **Widgets** tab and tap **Configure** on that widget.
+5. **Samsung S24 Ultra tip** (for reliable background refreshes):
    - Open **Settings → Apps → Garmin Glance → Battery → choose "Unrestricted"**.
 
 ---
@@ -186,24 +199,32 @@ All calls go directly over HTTPS to `https://personal.connectapi.garmin.com`:
 ```text
 GarminGlance/
 ├── app/src/main/java/com/personal/garminglance/
-│   ├── GarminGlanceApp.kt                # Schedules 30-min WorkManager refresh
-│   ├── MainActivity.kt                   # Hosts dark edge-to-edge Compose UI
+│   ├── GarminGlanceApp.kt                # Schedules background WorkManager sync
+│   ├── MainActivity.kt                   # Hosts 3-tab dark AMOLED Compose UI
 │   ├── security/SecureCredentialStore.kt # Android Keystore AES-256-GCM storage
 │   ├── data/
-│   │   ├── JwtUtils.kt                   # JWT exp claim parser for token caching
-│   │   ├── GarminModels.kt               # Snapshot model, formatters ("--"), diagnostics
+│   │   ├── MetricCatalog.kt              # 7 categories, 42 metrics, time frames & unit formatters
+│   │   ├── AppConfigModels.kt            # Settings, per-widget configs & tile states
+│   │   ├── GarminParsedData.kt           # Normalized records & aggregation engine
+│   │   ├── FetchPlanner.kt               # Request deduplication & range merging
 │   │   ├── GarminApiClient.kt            # Direct OkHttp client for Personal API
-│   │   ├── SnapshotStore.kt              # DataStore cache for widget & preview
-│   │   └── GarminRepository.kt           # Ties encryption, API & offline cache together
-│   ├── worker/GarminSyncWorker.kt        # Periodic (30m) & expedited manual refresh
+│   │   ├── AppStateStore.kt              # DataStore persistence for widgets & settings
+│   │   └── GarminRepository.kt           # Coordinates encryption, API sync & Explorer
+│   ├── worker/GarminSyncWorker.kt        # Configurable periodic & manual sync
 │   ├── widget/
-│   │   ├── GarminGlanceWidget.kt         # Resizable 4×2 Jetpack Glance dark widget
-│   │   └── GarminGlanceWidgetReceiver.kt # Widget lifecycle receiver
+│   │   ├── GarminGlanceWidget.kt         # Independent resizable/scrollable Glance widget
+│   │   ├── GarminGlanceWidgetReceiver.kt # Lifecycle receiver & deleted-widget cleanup
+│   │   ├── WidgetConfigActivity.kt       # Android APPWIDGET_CONFIGURE setup screen
+│   │   └── MetricIconMapper.kt           # Category/metric icon mapping
 │   └── ui/
 │       ├── GarminTheme.kt                # Dark AMOLED Material 3 palette
+│       ├── CommonUi.kt                   # Shared time-frame picker, tile preview & diagnostics
+│       ├── WidgetEditorScreen.kt         # Custom metric & per-tile config editor
+│       ├── ExplorerTab.kt                # On-demand query tab (with custom date range)
+│       ├── SettingsTab.kt                # Key, units, sync interval & diagnostics
 │       ├── MainViewModel.kt              # App UI state & actions
-│       └── MainScreen.kt                 # Key input, test button, preview, pin widget
-└── app/src/test/java/.../GarminApiClientTest.kt # MockWebServer unit tests
+│       └── MainScreen.kt                 # Widgets, Explorer & Settings tabs
+└── app/src/test/java/.../                # Unit tests for catalog, planner & API client
 ```
 
 ## Running Unit Tests

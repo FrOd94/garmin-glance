@@ -29,22 +29,36 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             GarminGlanceTheme {
-                val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+                val appState by viewModel.appState.collectAsStateWithLifecycle()
+                val activeWidgetIds by viewModel.activeWidgetIds.collectAsStateWithLifecycle()
                 val maskedKeyHint by viewModel.maskedKeyHint.collectAsStateWithLifecycle()
                 val isTesting by viewModel.isTesting.collectAsStateWithLifecycle()
                 val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+                val explorerState by viewModel.explorerState.collectAsStateWithLifecycle()
 
                 Box(modifier = Modifier.safeDrawingPadding()) {
                     MainScreen(
-                        snapshot = snapshot,
+                        appState = appState,
+                        activeWidgetIds = activeWidgetIds,
                         maskedKeyHint = maskedKeyHint,
                         isTesting = isTesting,
                         statusBanner = statusBanner,
+                        explorerState = explorerState,
                         onTestConnection = viewModel::saveAndTestConnection,
                         onClearKey = viewModel::clearSavedKey,
+                        onUnitSystemChange = viewModel::updateUnitSystem,
+                        onSyncIntervalChange = viewModel::updateSyncInterval,
+                        onSaveWidgetConfig = viewModel::saveWidgetConfig,
+                        onRefreshAllWidgets = viewModel::refreshAllWidgetsNow,
+                        onFetchExplorer = viewModel::fetchExplorer,
                     )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPlacedWidgetIds()
     }
 }
