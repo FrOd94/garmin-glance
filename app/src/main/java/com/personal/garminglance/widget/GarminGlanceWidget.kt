@@ -28,6 +28,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -261,7 +262,7 @@ private fun MetricTile(
 ) {
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxHeight()
             .background(ImageProvider(R.drawable.widget_card_bg))
             .cornerRadius(14.dp)
             .padding(horizontal = if (isExpanded) 12.dp else 9.dp, vertical = if (isExpanded) 10.dp else 7.dp),
@@ -335,7 +336,7 @@ private fun StepsTile(
 ) {
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxHeight()
             .background(ImageProvider(R.drawable.widget_card_bg))
             .cornerRadius(14.dp)
             .padding(horizontal = if (isExpanded) 12.dp else 9.dp, vertical = if (isExpanded) 10.dp else 7.dp),
