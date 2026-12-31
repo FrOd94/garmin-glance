@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Garmin Glance</string>
+    <string name="widget_label">Garmin Metrics (4×2)</string>
+    <string name="widget_description">Sleep score, weekly distance, today\'s steps with goal progress, and Body Battery.</string>
+</resources>
