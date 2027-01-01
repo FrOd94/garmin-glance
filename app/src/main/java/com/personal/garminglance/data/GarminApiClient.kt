@@ -126,17 +126,32 @@ class GarminApiClient(
         tileRequests: List<TileFetchRequest>,
         unitSystem: UnitSystem = UnitSystem.METRIC,
         today: LocalDate = LocalDate.now(),
+        richHealth: RichHealthCache? = null,
+        goals: UserGoals = UserGoals(),
+        dataSources: DataSourceSettings = DataSourceSettings(),
         onTokenRefreshed: (token: String, expiresAtEpochSeconds: Long) -> Unit = { _, _ -> },
     ): TileFetchOutcome = withContext(Dispatchers.IO) {
         val diagnostics = mutableListOf<EndpointDiagnostic>()
         val plan = FetchPlanner.plan(tileRequests, today)
 
         if (plan.isEmpty()) {
+            val localValues = tileRequests.associate { req ->
+                req.tile.id to MetricAggregator.computeTileValue(
+                    tile = req.tile,
+                    widgetDefaultTimeFrame = req.widgetDefaultTimeFrame,
+                    bundle = ParsedGarminDataBundle(),
+                    unitSystem = unitSystem,
+                    today = today,
+                    richHealth = richHealth,
+                    goals = goals,
+                    dataSources = dataSources,
+                )
+            }
             return@withContext TileFetchOutcome.Success(
-                valuesByTileId = emptyMap(),
+                valuesByTileId = localValues,
                 tokenExpiresAtEpochSeconds = cachedExpiresAtEpochSeconds ?: 0L,
                 diagnostics = listOf(
-                    EndpointDiagnostic("Sync plan", null, true, "No widgets configured with tiles")
+                    EndpointDiagnostic("Local / Watch sources", null, true, "Computed without API HTTP call")
                 ),
             )
         }
@@ -184,6 +199,9 @@ class GarminApiClient(
                 bundle = attempt.bundle,
                 unitSystem = unitSystem,
                 today = today,
+                richHealth = richHealth,
+                goals = goals,
+                dataSources = dataSources,
             )
         }
 
@@ -195,6 +213,99 @@ class GarminApiClient(
                 "Some endpoints hit Garmin's rate limit (429)."
             } else null,
         )
+    }
+
+    suspend fun fetchRichBundle(
+        apiKey: String,
+        cachedToken: String?,
+        cachedExpiresAtEpochSeconds: Long?,
+        daysBack: Int = 7,
+        today: LocalDate = LocalDate.now(),
+        onTokenRefreshed: (token: String, expiresAtEpochSeconds: Long) -> Unit = { _, _ -> },
+    ): RichBundleOutcome = withContext(Dispatchers.IO) {
+        val diagnostics = mutableListOf<EndpointDiagnostic>()
+        val start = today.minusDays((daysBack - 1).coerceAtLeast(0).toLong())
+        val range = DateRange.of(start, today)
+        val endOnly = DateRange.of(today, today)
+
+        val tokenState = ensureValidToken(apiKey, cachedToken, cachedExpiresAtEpochSeconds, diagnostics, onTokenRefreshed)
+            ?: return@withContext RichBundleOutcome.AuthOrTempError(
+                isAuth = diagnostics.lastOrNull()?.statusCode in setOf(401, 403),
+                message = diagnostics.lastOrNull()?.detail ?: "Could not reach Garmin.",
+                diagnostics = diagnostics,
+            )
+
+        var activeToken = tokenState.first
+        var activeExpiry = tokenState.second
+
+        val plan = listOf(
+            EndpointRequest(MetricEndpoint.SLEEP_DAILY, endOnly),
+            EndpointRequest(MetricEndpoint.SLEEP_SUMMARIES, range),
+            EndpointRequest(MetricEndpoint.DAILY_SUMMARIES, range),
+            EndpointRequest(MetricEndpoint.STEPS_DAILY, range),
+            EndpointRequest(MetricEndpoint.STRESS_DAILY, range),
+            EndpointRequest(MetricEndpoint.HYDRATION_DAILY, range),
+            EndpointRequest(MetricEndpoint.BODY_BATTERY_REPORTS, range),
+            EndpointRequest(MetricEndpoint.HEART_RATE_DAILY, endOnly),
+            EndpointRequest(MetricEndpoint.SPO2_DAILY, endOnly),
+            EndpointRequest(MetricEndpoint.HRV_DAILY, range),
+            EndpointRequest(MetricEndpoint.VO2_MAX_DAILY, DateRange.of(today.minusDays(29), today)),
+            EndpointRequest(MetricEndpoint.FITNESS_AGE, endOnly),
+            EndpointRequest(MetricEndpoint.ACTIVITIES_SEARCH, DateRange.of(today.minusDays(13), today)),
+        )
+
+        var attempt = executePlannedRequests(activeToken, plan)
+        if (attempt.gotUnauthorized) {
+            val refreshRes = obtainToken(apiKey)
+            val exchanged = refreshRes.getOrElse { err ->
+                return@withContext RichBundleOutcome.AuthOrTempError(
+                    isAuth = err is ApiAuthException,
+                    message = err.message ?: "Auth error.",
+                    diagnostics = diagnostics,
+                )
+            }
+            activeToken = exchanged.accessToken
+            activeExpiry = exchanged.expiresAtEpochSeconds
+            onTokenRefreshed(activeToken, activeExpiry)
+            diagnostics += EndpointDiagnostic("Token refresh (after 401)", exchanged.statusCode, true, "Issued fresh bearer token")
+            attempt = executePlannedRequests(activeToken, plan)
+        }
+
+        diagnostics.addAll(attempt.diagnostics)
+        if (attempt.gotUnauthorized) {
+            return@withContext RichBundleOutcome.AuthOrTempError(
+                isAuth = true,
+                message = "Garmin rejected your API key even after refreshing the token.",
+                diagnostics = diagnostics,
+            )
+        }
+        if (attempt.successCount == 0 && attempt.fatalError != null) {
+            return@withContext RichBundleOutcome.AuthOrTempError(
+                isAuth = false,
+                message = attempt.fatalError.message ?: "Request to Garmin failed.",
+                diagnostics = diagnostics,
+            )
+        }
+
+        RichBundleOutcome.Success(
+            bundle = attempt.bundle,
+            tokenExpiresAtEpochSeconds = activeExpiry,
+            diagnostics = diagnostics,
+        )
+    }
+
+    sealed interface RichBundleOutcome {
+        data class Success(
+            val bundle: ParsedGarminDataBundle,
+            val tokenExpiresAtEpochSeconds: Long,
+            val diagnostics: List<EndpointDiagnostic>,
+        ) : RichBundleOutcome
+
+        data class AuthOrTempError(
+            val isAuth: Boolean,
+            val message: String,
+            val diagnostics: List<EndpointDiagnostic>,
+        ) : RichBundleOutcome
     }
 
     suspend fun fetchActivityTypes(
@@ -401,6 +512,8 @@ class GarminApiClient(
             MetricEndpoint.NUTRITION_LOGS -> b.addPathSegments("nutrition-service/food/logs/$e").build()
             MetricEndpoint.MENSTRUAL_SUMMARY -> b.addPathSegments("periodichealth-service/menstrualcycle/summary/$e").build()
             MetricEndpoint.MENSTRUAL_DAYVIEW -> b.addPathSegments("periodichealth-service/menstrualcycle/dayview/$e").build()
+            MetricEndpoint.WATCH_BRIDGE,
+            MetricEndpoint.COMPUTED -> error("Local endpoint ${req.endpoint} should never be requested over HTTP")
         }
     }
 
@@ -427,6 +540,8 @@ class GarminApiClient(
         MetricEndpoint.NUTRITION_LOGS -> parseNutritionLogs(req.range.endDate, element, bundle)
         MetricEndpoint.MENSTRUAL_SUMMARY -> parseMenstrualSummary(req.range.endDate, element, bundle)
         MetricEndpoint.MENSTRUAL_DAYVIEW -> parseMenstrualDayView(req.range.endDate, element, bundle)
+        MetricEndpoint.WATCH_BRIDGE,
+        MetricEndpoint.COMPUTED -> "Local source"
     }
 
     private fun parseSleepDaily(date: LocalDate, element: JsonElement, bundle: ParsedGarminDataBundle): String {

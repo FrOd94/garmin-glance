@@ -130,6 +130,25 @@ object FetchPlanner {
                 MetricType.DAYS_UNTIL_PERIOD -> {
                     raw += EndpointRequest(MetricEndpoint.MENSTRUAL_SUMMARY, endOnly)
                 }
+                MetricType.WATCH_BATTERY,
+                MetricType.TIME_TO_RECOVERY,
+                MetricType.MOVE_BAR,
+                MetricType.FLOORS_CLIMBED,
+                MetricType.ACTIVE_MINUTES_DAY,
+                MetricType.ACTIVE_MINUTES_WEEK,
+                MetricType.RESPIRATION_RATE,
+                MetricType.COMPUTED_RECOVERY_SCORE,
+                MetricType.COMPUTED_ACTIVITY_SCORE -> {
+                    // Supplied by Watch Bridge / Health Connect / local computation (no Personal API HTTP call).
+                }
+                MetricType.BODY_BATTERY_MIN,
+                MetricType.BODY_BATTERY_MAX -> {
+                    raw += EndpointRequest(MetricEndpoint.DAILY_SUMMARIES, range)
+                    raw += EndpointRequest(MetricEndpoint.BODY_BATTERY_REPORTS, range)
+                }
+                MetricType.SLEEP_DEBT -> {
+                    raw += EndpointRequest(MetricEndpoint.SLEEP_SUMMARIES, DateRange.of(today.minusDays(6), today))
+                }
             }
         }
 

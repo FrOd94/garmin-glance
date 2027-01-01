@@ -83,6 +83,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             existingRenderState = loaded.stateFor(appWidgetId),
                             unitSystem = loaded.settings.unitSystem,
                             activityTypes = activityTypes,
+                            dataSourceSettings = loaded.settings.dataSources,
                             onSave = { updatedConfig ->
                                 scope.launch {
                                     repository.saveWidgetConfig(updatedConfig)

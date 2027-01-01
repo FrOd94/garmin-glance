@@ -167,6 +167,9 @@ object MetricAggregator {
         bundle: ParsedGarminDataBundle,
         unitSystem: UnitSystem,
         today: LocalDate = LocalDate.now(),
+        richHealth: RichHealthCache? = null,
+        goals: UserGoals = UserGoals(),
+        dataSources: DataSourceSettings = DataSourceSettings(),
     ): TileValue {
         val tf = tile.effectiveTimeFrame(widgetDefaultTimeFrame)
         val range = tf.resolve(today)
@@ -174,17 +177,35 @@ object MetricAggregator {
         val end = range.endDate
         val agg = tile.effectiveAggregation()
         val rangeLabel = tf.shortLabel()
+        val watchToday = if (dataSources.effectiveWatchEnabled()) richHealth?.lastWatchSnapshot else null
+        val richDay = richHealth?.forDate(end)
+        val preferWatch = SourcePriorityMerger.shouldPreferWatch(
+            watchReceivedAtMillis = watchToday?.receivedAtEpochMillis,
+            apiUpdatedAtMillis = richHealth?.lastApiUpdatedEpochMillis,
+        )
+        val useWatchForEnd = watchToday != null && end == today && preferWatch
+        val watchHint = if (!dataSources.effectiveWatchEnabled()) "Enable Watch Bridge" else "Open Glance Bridge"
 
         return when (tile.metric) {
-            MetricType.STEPS -> computeSteps(tile, bundle, start, end, agg, rangeLabel)
+            MetricType.STEPS -> computeSteps(tile, bundle, start, end, agg, rangeLabel, if (useWatchForEnd) watchToday else null, today)
             MetricType.DISTANCE -> {
                 val perDay = mergeDays(start, end) { d ->
-                    bundle.dailySummaries[d]?.distanceMeters ?: bundle.stepStats[d]?.totalDistanceMeters
+                    if (d == today && useWatchForEnd && watchToday?.distanceMetersToday != null) {
+                        watchToday.distanceMetersToday
+                    } else {
+                        bundle.dailySummaries[d]?.distanceMeters ?: bundle.stepStats[d]?.totalDistanceMeters
+                    }
                 }
                 numericTile(tile, perDay, agg, rangeLabel)
             }
             MetricType.TOTAL_CALORIES -> {
-                val perDay = mergeDays(start, end) { bundle.dailySummaries[it]?.totalCalories }
+                val perDay = mergeDays(start, end) { d ->
+                    if (d == today && useWatchForEnd && watchToday?.caloriesToday != null) {
+                        watchToday.caloriesToday
+                    } else {
+                        bundle.dailySummaries[d]?.totalCalories
+                    }
+                }
                 numericTile(tile, perDay, agg, rangeLabel)
             }
             MetricType.ACTIVE_CALORIES -> {
@@ -193,17 +214,22 @@ object MetricAggregator {
             }
             MetricType.STRESS_AVG -> {
                 val perDay = mergeDays(start, end) { d ->
-                    bundle.stressStats[d]?.avgStress ?: bundle.dailySummaries[d]?.stressAvg
+                    if (d == today && useWatchForEnd && watchToday?.stressCurrent != null) {
+                        watchToday.stressCurrent.toDouble()
+                    } else {
+                        bundle.stressStats[d]?.avgStress ?: bundle.dailySummaries[d]?.stressAvg
+                    }
                 }
                 numericTile(tile, perDay, agg, rangeLabel)
             }
             MetricType.STRESS_MAX -> {
                 val perDay = mergeDays(start, end) { d ->
-                    bundle.stressStats[d]?.maxStress ?: bundle.dailySummaries[d]?.stressMax
+                    val watchMax = if (d == today && useWatchForEnd) watchToday?.stressHistory?.maxOfOrNull { it.value } else null
+                    bundle.stressStats[d]?.maxStress ?: bundle.dailySummaries[d]?.stressMax ?: watchMax
                 }
                 numericTile(tile, perDay, agg, rangeLabel)
             }
-            MetricType.BODY_BATTERY_LATEST -> computeBodyBattery(tile, bundle, start, end, agg, rangeLabel)
+            MetricType.BODY_BATTERY_LATEST -> computeBodyBattery(tile, bundle, start, end, agg, rangeLabel, if (useWatchForEnd) watchToday else null, today)
             MetricType.BODY_BATTERY_CHARGED -> {
                 val perDay = mergeDays(start, end) { d ->
                     (bundle.bodyBatteryReports[d]?.charged ?: bundle.dailySummaries[d]?.bodyBatteryCharged)?.toDouble()
@@ -238,13 +264,19 @@ object MetricAggregator {
             }
             MetricType.SPO2_AVG -> {
                 val rec = bundle.spo2Daily[end]
-                val subtitle = rec?.lowestSpo2?.let { "Low ${it.roundToInt()}% • $rangeLabel" } ?: rangeLabel
+                val watchSpo2 = if (useWatchForEnd) watchToday?.spo2Percent else null
+                val valSpo2 = watchSpo2 ?: rec?.avgSpo2
+                val subtitle = when {
+                    watchSpo2 != null -> "Watch • $rangeLabel"
+                    rec?.lowestSpo2 != null -> "Low ${rec.lowestSpo2.roundToInt()}% • $rangeLabel"
+                    else -> rangeLabel
+                }
                 TileValue(
                     tileId = tile.id,
-                    numericValue = rec?.avgSpo2,
+                    numericValue = valSpo2,
                     subtitle = subtitle,
                     resolvedRangeLabel = rangeLabel,
-                    sampleCount = if (rec?.avgSpo2 != null) 1 else 0,
+                    sampleCount = if (valSpo2 != null) 1 else 0,
                 )
             }
             MetricType.HYDRATION -> {
@@ -356,7 +388,132 @@ object MetricAggregator {
                 val rec = bundle.cycleDaily[end]
                 TileValue(tile.id, numericValue = rec?.daysUntilNextPeriod?.toDouble(), subtitle = rangeLabel, resolvedRangeLabel = rangeLabel, sampleCount = if (rec?.daysUntilNextPeriod != null) 1 else 0)
             }
+            MetricType.WATCH_BATTERY -> {
+                val batt = watchToday?.batteryPercent ?: richDay?.watchBatteryPercent
+                val sub = when {
+                    batt == null -> watchHint
+                    watchToday?.isCharging == true || richDay?.watchCharging == true -> "Charging"
+                    else -> watchToday?.watchModel ?: "Watch"
+                }
+                TileValue(tile.id, numericValue = batt?.toDouble(), subtitle = sub, resolvedRangeLabel = rangeLabel, sampleCount = if (batt != null) 1 else 0)
+            }
+            MetricType.TIME_TO_RECOVERY -> {
+                val hrs = watchToday?.timeToRecoveryHours ?: richDay?.timeToRecoveryHours
+                val sub = if (hrs == null) watchHint else if (hrs == 0) "Fully recovered" else "Hours left"
+                TileValue(tile.id, numericValue = hrs?.toDouble(), subtitle = sub, resolvedRangeLabel = rangeLabel, sampleCount = if (hrs != null) 1 else 0)
+            }
+            MetricType.MOVE_BAR -> {
+                val lv = watchToday?.moveBarLevel ?: richDay?.moveBarLevel
+                val sub = if (lv == null) watchHint else ReadinessCalculator.moveBarLabel(lv)
+                TileValue(tile.id, numericValue = lv?.toDouble(), subtitle = sub, resolvedRangeLabel = rangeLabel, sampleCount = if (lv != null) 1 else 0)
+            }
+            MetricType.FLOORS_CLIMBED -> {
+                val fl = watchToday?.floorsClimbed ?: richDay?.floorsClimbed
+                val goal = watchToday?.floorsGoal ?: goals.dailyFloorsGoal
+                val prog = if (fl != null && goal > 0) (fl.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else null
+                val sub = if (fl == null) watchHint else "Goal $goal"
+                TileValue(tile.id, numericValue = fl?.toDouble(), secondaryNumericValue = goal.toDouble(), progress = prog, subtitle = sub, resolvedRangeLabel = rangeLabel, sampleCount = if (fl != null) 1 else 0)
+            }
+            MetricType.ACTIVE_MINUTES_DAY -> {
+                val min = watchToday?.activeMinutesDay ?: richDay?.activeMinutes
+                TileValue(tile.id, numericValue = min?.toDouble(), subtitle = if (min == null) watchHint else rangeLabel, resolvedRangeLabel = rangeLabel, sampleCount = if (min != null) 1 else 0)
+            }
+            MetricType.ACTIVE_MINUTES_WEEK -> {
+                val min = watchToday?.activeMinutesWeek
+                TileValue(tile.id, numericValue = min?.toDouble(), subtitle = if (min == null) watchHint else "This week", resolvedRangeLabel = rangeLabel, sampleCount = if (min != null) 1 else 0)
+            }
+            MetricType.RESPIRATION_RATE -> {
+                val resp = watchToday?.respirationRate ?: richDay?.respirationRate
+                TileValue(tile.id, numericValue = resp, subtitle = if (resp == null) watchHint else "Breaths/min", resolvedRangeLabel = rangeLabel, sampleCount = if (resp != null) 1 else 0)
+            }
+            MetricType.BODY_BATTERY_MIN -> {
+                val v = bundle.dailySummaries[end]?.bodyBatteryMin ?: bundle.bodyBatteryReports[end]?.minValue ?: richDay?.bodyBatteryMin
+                TileValue(tile.id, numericValue = v?.toDouble(), subtitle = if (v == null) "No reading" else rangeLabel, resolvedRangeLabel = rangeLabel, sampleCount = if (v != null) 1 else 0)
+            }
+            MetricType.BODY_BATTERY_MAX -> {
+                val v = bundle.dailySummaries[end]?.bodyBatteryMax ?: bundle.bodyBatteryReports[end]?.maxValue ?: richDay?.bodyBatteryMax
+                TileValue(tile.id, numericValue = v?.toDouble(), subtitle = if (v == null) "No reading" else rangeLabel, resolvedRangeLabel = rangeLabel, sampleCount = if (v != null) 1 else 0)
+            }
+            MetricType.COMPUTED_RECOVERY_SCORE -> {
+                val v = richDay?.computedRecoveryScore
+                TileValue(tile.id, numericValue = v?.toDouble(), subtitle = ReadinessCalculator.readinessLabel(v), resolvedRangeLabel = rangeLabel, sampleCount = if (v != null) 1 else 0)
+            }
+            MetricType.COMPUTED_ACTIVITY_SCORE -> {
+                val v = richDay?.computedActivityScore
+                TileValue(tile.id, numericValue = v?.toDouble(), subtitle = if (v == null) "No data" else "Goal progress", resolvedRangeLabel = rangeLabel, sampleCount = if (v != null) 1 else 0)
+            }
+            MetricType.SLEEP_DEBT -> {
+                val goal = goals.sleepDurationSecondsGoal
+                val debtMin = richHealth?.sleepDebtMinutes(goal, today) ?: run {
+                    val last7 = (0L until 7L).mapNotNull {
+                        val d = today.minusDays(it)
+                        bundle.sleepSummaries[d]?.durationSeconds ?: bundle.sleepDaily[d]?.durationSeconds
+                    }
+                    if (last7.isEmpty()) null else last7.sumOf { (goal - it).coerceAtLeast(0L) } / 60L
+                }
+                TileValue(tile.id, numericValue = debtMin?.times(60.0), subtitle = if (debtMin == null) "No sleep history" else "7-day deficit", resolvedRangeLabel = "7d", sampleCount = if (debtMin != null) 1 else 0)
+            }
         }
+    }
+
+    /**
+     * Evaluates a tile strictly from locally cached [RichHealthCache] / [WatchLiveSnapshot]
+     * (used in Watch Only mode and whenever a live Connect IQ packet arrives!).
+     */
+    fun computeFromRichCache(
+        tile: WidgetTileConfig,
+        widgetDefaultTimeFrame: TimeFrameSpec,
+        richHealth: RichHealthCache,
+        goals: UserGoals,
+        dataSources: DataSourceSettings,
+        today: LocalDate = LocalDate.now(),
+    ): TileValue {
+        val syntheticBundle = ParsedGarminDataBundle()
+        richHealth.daysByIso.values.forEach { d ->
+            val date = runCatching { LocalDate.parse(d.dateIso) }.getOrNull() ?: return@forEach
+            syntheticBundle.dailySummaries[date] = DailySummaryRecord(
+                date = date,
+                steps = d.steps,
+                distanceMeters = d.distanceMeters,
+                totalCalories = d.totalCalories,
+                activeCalories = d.activeCalories,
+                stressAvg = d.stressAvg,
+                stressMax = d.stressMax,
+                bodyBatteryLatest = d.bodyBatteryLatest,
+                bodyBatteryMin = d.bodyBatteryMin,
+                bodyBatteryMax = d.bodyBatteryMax,
+                bodyBatteryCharged = d.bodyBatteryCharged,
+                bodyBatteryDrained = d.bodyBatteryDrained,
+                restingHr = d.restingHr,
+                minHr = d.minHr,
+                maxHr = d.maxHr,
+            )
+            if (d.stepGoal != null || d.steps != null || d.distanceMeters != null) {
+                syntheticBundle.stepStats[date] = StepStatsRecord(date, d.steps, d.distanceMeters, d.stepGoal)
+            }
+            if (d.spo2Avg != null) syntheticBundle.spo2Daily[date] = Spo2Record(date, d.spo2Avg)
+            if (d.sleepScore != null || d.sleepDurationSeconds != null) {
+                syntheticBundle.sleepDaily[date] = SleepRecord(
+                    date, d.sleepScore, d.sleepDurationSeconds, d.sleepDeepSeconds, d.sleepLightSeconds, d.sleepRemSeconds, d.sleepAwakeSeconds
+                )
+            }
+            if (d.hrvAvg != null || d.hrvStatus != null) {
+                syntheticBundle.hrvDaily[date] = HrvRecord(date, d.hrvAvg, status = d.hrvStatus)
+            }
+            if (d.vo2Max != null) syntheticBundle.vo2Daily[date] = Vo2Record(date, d.vo2Max)
+            if (d.fitnessAge != null) syntheticBundle.fitnessAgeDaily[date] = FitnessAgeRecord(date, d.fitnessAge)
+            if (d.hydrationMl != null) syntheticBundle.hydrationStats[date] = HydrationRecord(date, d.hydrationMl)
+        }
+        return computeTileValue(
+            tile = tile,
+            widgetDefaultTimeFrame = widgetDefaultTimeFrame,
+            bundle = syntheticBundle,
+            unitSystem = UnitSystem.METRIC,
+            today = today,
+            richHealth = richHealth,
+            goals = goals,
+            dataSources = dataSources,
+        )
     }
 
     private fun computeSteps(
@@ -366,9 +523,15 @@ object MetricAggregator {
         end: LocalDate,
         agg: AggregationType,
         rangeLabel: String,
+        watchToday: WatchLiveSnapshot?,
+        today: LocalDate,
     ): TileValue {
         val perDay = mergeDays(start, end) { d ->
-            (bundle.dailySummaries[d]?.steps ?: bundle.stepStats[d]?.totalSteps)?.toDouble()
+            if (d == today && watchToday?.stepsToday != null) {
+                watchToday.stepsToday.toDouble()
+            } else {
+                (bundle.dailySummaries[d]?.steps ?: bundle.stepStats[d]?.totalSteps)?.toDouble()
+            }
         }
         val value = aggregate(perDay, agg)
         val isSingle = start == end
@@ -398,16 +561,24 @@ object MetricAggregator {
         end: LocalDate,
         agg: AggregationType,
         rangeLabel: String,
+        watchToday: WatchLiveSnapshot?,
+        today: LocalDate,
     ): TileValue {
         val perDay = mergeDays(start, end) { d ->
-            (bundle.dailySummaries[d]?.bodyBatteryLatest ?: bundle.bodyBatteryReports[d]?.latestValue)?.toDouble()
+            if (d == today && watchToday?.bodyBatteryCurrent != null) {
+                watchToday.bodyBatteryCurrent.toDouble()
+            } else {
+                (bundle.dailySummaries[d]?.bodyBatteryLatest ?: bundle.bodyBatteryReports[d]?.latestValue)?.toDouble()
+            }
         }
         val value = aggregate(perDay, agg)
         val isSingle = start == end
         val latestDay = bundle.dailySummaries[end]
         val latestReport = bundle.bodyBatteryReports[end]
         val minVal = latestDay?.bodyBatteryMin ?: latestReport?.minValue
+            ?: if (end == today) watchToday?.bodyBatteryHistory?.minOfOrNull { it.value.toInt() } else null
         val maxVal = latestDay?.bodyBatteryMax ?: latestReport?.maxValue
+            ?: if (end == today) watchToday?.bodyBatteryHistory?.maxOfOrNull { it.value.toInt() } else null
         val subtitle = when {
             value == null -> "No reading"
             isSingle && minVal != null && maxVal != null -> "Low $minVal • High $maxVal"

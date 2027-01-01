@@ -9,9 +9,16 @@ import java.util.UUID
 
 @Serializable
 data class AppSettings(
-    val unitSystem: UnitSystem = UnitSystem.METRIC,
+    val unitSystem: UnitSystem = UnitSystem.SYSTEM,
     /** 0 means manual refresh only; otherwise one of 15, 30, 60, 180. */
     val syncIntervalMinutes: Int = 30,
+    /** Window shown on Home & Health history selector (3, 7, or 14 days). */
+    val recentTimelineDays: Int = 3,
+    /** When true, widgets adopt Android 12+ Material You wallpaper palette. */
+    val useWallpaperColors: Boolean = false,
+    val goals: UserGoals = UserGoals(),
+    val alerts: AlertSettings = AlertSettings(),
+    val dataSources: DataSourceSettings = DataSourceSettings(),
 ) {
     companion object {
         val SYNC_INTERVAL_OPTIONS: List<Pair<Int, String>> = listOf(
@@ -21,6 +28,7 @@ data class AppSettings(
             180 to "3 hours",
             0 to "Manual only",
         )
+        val TIMELINE_OPTIONS: List<Int> = listOf(3, 7, 14)
     }
 }
 
@@ -128,6 +136,8 @@ data class WidgetRenderState(
     val needsNewKey: Boolean = false,
     val hasKeyConfigured: Boolean = false,
     val errorMessage: String? = null,
+    /** Short indicator shown in widget header: "⌚" (watch bridge) or "☁" (Personal API). */
+    val lastSourceBadge: String? = null,
 ) {
     val hasAnyValue: Boolean get() = valuesByTileId.values.any { it.hasValue }
 
@@ -148,6 +158,7 @@ data class PersistedAppState(
     val lastDiagnostics: List<EndpointDiagnostic> = emptyList(),
     val tokenExpiresAtEpochSeconds: Long? = null,
     val lastGlobalSyncEpochMillis: Long? = null,
+    val richHealth: RichHealthCache = RichHealthCache(),
 ) {
     fun configFor(appWidgetId: Int): WidgetConfig? = widgetConfigs[appWidgetId.toString()]
     fun stateFor(appWidgetId: Int): WidgetRenderState? = widgetStates[appWidgetId.toString()]

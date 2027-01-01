@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personal.garminglance.data.ActivityTypeOption
+import com.personal.garminglance.data.DataSourceSettings
 import com.personal.garminglance.data.MetricCategory
 import com.personal.garminglance.data.MetricType
 import com.personal.garminglance.data.TimeFrameSpec
@@ -55,6 +56,7 @@ fun WidgetEditorScreen(
     existingRenderState: WidgetRenderState?,
     unitSystem: UnitSystem,
     activityTypes: List<ActivityTypeOption>,
+    dataSourceSettings: DataSourceSettings = DataSourceSettings(),
     onSave: (WidgetConfig) -> Unit,
     onCancel: () -> Unit,
     saveButtonLabel: String = "Save & Sync Widget",
@@ -284,36 +286,44 @@ fun WidgetEditorScreen(
                                     color = AppColors.TextMuted,
                                 )
                             }
-                            TextButton(
-                                onClick = {
-                                    if (index > 0) {
-                                        val mutable = tiles.toMutableList()
-                                        val item = mutable.removeAt(index)
-                                        mutable.add(index - 1, item)
-                                        tiles = mutable
-                                    }
-                                },
-                                enabled = index > 0,
-                            ) {
-                                Text("↑", color = if (index > 0) AppColors.TextPrimary else AppColors.Border)
-                            }
-                            TextButton(
-                                onClick = {
-                                    if (index < tiles.lastIndex) {
-                                        val mutable = tiles.toMutableList()
-                                        val item = mutable.removeAt(index)
-                                        mutable.add(index + 1, item)
-                                        tiles = mutable
-                                    }
-                                },
-                                enabled = index < tiles.lastIndex,
-                            ) {
-                                Text("↓", color = if (index < tiles.lastIndex) AppColors.TextPrimary else AppColors.Border)
-                            }
-                            TextButton(
-                                onClick = { tiles = tiles.filterNot { it.id == tile.id } },
-                            ) {
-                                Text("✕", color = AppColors.Error, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "↑",
+                                    color = if (index > 0) AppColors.TextPrimary else AppColors.Border,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = index > 0) {
+                                            val mutable = tiles.toMutableList()
+                                            val item = mutable.removeAt(index)
+                                            mutable.add(index - 1, item)
+                                            tiles = mutable
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                                Text(
+                                    text = "↓",
+                                    color = if (index < tiles.lastIndex) AppColors.TextPrimary else AppColors.Border,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = index < tiles.lastIndex) {
+                                            val mutable = tiles.toMutableList()
+                                            val item = mutable.removeAt(index)
+                                            mutable.add(index + 1, item)
+                                            tiles = mutable
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                                Text(
+                                    text = "✕",
+                                    color = AppColors.Error,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { tiles = tiles.filterNot { it.id == tile.id } }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
                             }
                         }
                     }
@@ -355,6 +365,7 @@ fun WidgetEditorScreen(
 
     if (showAddMetricDialog) {
         AddMetricDialog(
+            dataSourceSettings = dataSourceSettings,
             onDismiss = { showAddMetricDialog = false },
             onSelectMetric = { metric ->
                 if (tiles.size < WidgetConfig.MAX_TILES) {
@@ -392,10 +403,16 @@ fun WidgetEditorScreen(
 
 @Composable
 private fun AddMetricDialog(
+    dataSourceSettings: DataSourceSettings,
     onDismiss: () -> Unit,
     onSelectMetric: (MetricType) -> Unit,
 ) {
     var selectedCategory by remember { mutableStateOf(MetricCategory.DAILY_WELLNESS) }
+    var showUnavailable by remember { mutableStateOf(false) }
+
+    val categoryMetrics = remember(selectedCategory, dataSourceSettings, showUnavailable) {
+        MetricType.byCategory(selectedCategory).filter { showUnavailable || it.isAvailableFor(dataSourceSettings) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -403,6 +420,23 @@ private fun AddMetricDialog(
         title = { Text("Add Garmin Metric", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Mode: ${dataSourceSettings.mode.label}",
+                        fontSize = 11.sp,
+                        color = AppColors.Distance,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Show unavailable", fontSize = 11.sp, color = AppColors.TextMuted)
+                        Switch(checked = showUnavailable, onCheckedChange = { showUnavailable = it })
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -425,39 +459,55 @@ private fun AddMetricDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    MetricType.byCategory(selectedCategory).forEach { metric ->
-                        Surface(
-                            color = AppColors.SurfaceElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, AppColors.Border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectMetric(metric) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    if (categoryMetrics.isEmpty()) {
+                        Text(
+                            text = "No metrics available in ${dataSourceSettings.mode.label} mode for this category. Toggle \"Show unavailable\" to view them.",
+                            color = AppColors.TextMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    } else {
+                        categoryMetrics.forEach { metric ->
+                            val available = metric.isAvailableFor(dataSourceSettings)
+                            Surface(
+                                color = if (available) AppColors.SurfaceElevated else AppColors.SurfaceElevated.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, AppColors.Border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSelectMetric(metric) },
                             ) {
-                                Icon(
-                                    painter = painterResource(id = MetricIconMapper.iconFor(metric)),
-                                    contentDescription = null,
-                                    tint = Color(metric.accentHex),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(metric.displayName, color = AppColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        text = buildString {
-                                            append(metric.primaryEndpoint.displayName)
-                                            if (metric.isSingleDayOnly) append(" • single day")
-                                        },
-                                        color = AppColors.TextMuted,
-                                        fontSize = 10.sp,
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = MetricIconMapper.iconFor(metric)),
+                                        contentDescription = null,
+                                        tint = Color(metric.accentHex).copy(alpha = if (available) 1f else 0.45f),
+                                        modifier = Modifier.size(16.dp),
                                     )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            metric.displayName,
+                                            color = if (available) AppColors.TextPrimary else AppColors.TextMuted,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(metric.sourceAvailability.badge)
+                                                if (!available) append(" • ${metric.missingRequirementHint()}")
+                                                else if (metric.isSingleDayOnly) append(" • today")
+                                            },
+                                            color = if (available) AppColors.TextMuted else AppColors.Warning,
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                    Text("+", color = AppColors.Distance, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
-                                Text("+", color = AppColors.Distance, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

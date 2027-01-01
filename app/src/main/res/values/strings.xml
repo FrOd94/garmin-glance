@@ -2,5 +2,43 @@
 <resources>
     <string name="app_name">Garmin Glance</string>
     <string name="widget_label">Garmin Custom Grid</string>
-    <string name="widget_description">Customizable Garmin Connect Personal API widget with custom fields, time frames, and scrollable grid.</string>
+    <string name="widget_description">Customizable Garmin grid with per-tile metrics, time frames, and scrollable layout.</string>
+
+    <string name="widget_triple_rings_label">Garmin Triple Rings</string>
+    <string name="widget_triple_rings_desc">Sleep, Recovery, and Activity rings at a glance.</string>
+
+    <string name="widget_body_battery_label">Garmin Body Battery</string>
+    <string name="widget_body_battery_desc">Arc gauge, intraday Body Battery curve, and charge/drain.</string>
+
+    <string name="widget_sleep_hypno_label">Garmin Sleep &amp; Stages</string>
+    <string name="widget_sleep_hypno_desc">Sleep score, duration, and deep/light/REM/awake timeline.</string>
+
+    <string name="widget_sleep_debt_label">Garmin Sleep Clock &amp; Debt</string>
+    <string name="widget_sleep_debt_desc">Last night vs sleep goal and running sleep debt.</string>
+
+    <string name="widget_stress_label">Garmin Stress Timeline</string>
+    <string name="widget_stress_desc">Stress gauge, average/high/low, and intraday curve.</string>
+
+    <string name="widget_recovery_label">Garmin Recovery &amp; Readiness</string>
+    <string name="widget_recovery_desc">Computed readiness score, watch recovery time, and respiration.</string>
+
+    <string name="widget_activity_pulse_label">Garmin Activity Pulse</string>
+    <string name="widget_activity_pulse_desc">Steps, distance, calories, floors, active min, and latest workout.</string>
+
+    <string name="widget_watch_battery_label">Garmin Watch Battery</string>
+    <string name="widget_watch_battery_desc">Watch battery level, charging state, and move bar.</string>
+
+    <string name="widget_morning_brief_label">Garmin Morning Brief</string>
+    <string name="widget_morning_brief_desc">Compact morning snapshot of Sleep, Recovery, HRV, and Steps.</string>
+
+    <string name="widget_daily_motion_label">Garmin Daily Motion</string>
+    <string name="widget_daily_motion_desc">2×2 steps, distance, active calories, and floors.</string>
+
+    <string name="widget_lock_bb_label">Lock: Body Battery</string>
+    <string name="widget_lock_steps_label">Lock: Steps &amp; Goal</string>
+    <string name="widget_lock_recovery_label">Lock: Sleep &amp; Recovery</string>
+    <string name="widget_lock_stress_label">Lock: Stress &amp; Watch</string>
+    <string name="widget_lock_desc">Compact high-contrast widget sized for Lock Screen or narrow Home slots.</string>
+
+    <string name="qs_tile_label">Body Battery</string>
 </resources>

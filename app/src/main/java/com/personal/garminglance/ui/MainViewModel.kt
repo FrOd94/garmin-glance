@@ -3,14 +3,14 @@ package com.personal.garminglance.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.personal.garminglance.data.AppSettings
 import com.personal.garminglance.data.GarminRepository
 import com.personal.garminglance.data.PersistedAppState
 import com.personal.garminglance.data.TimeFrameSpec
 import com.personal.garminglance.data.TileFetchOutcome
-import com.personal.garminglance.data.UnitSystem
 import com.personal.garminglance.data.WidgetConfig
 import com.personal.garminglance.data.WidgetTileConfig
-import com.personal.garminglance.widget.GarminGlanceWidget
+import com.personal.garminglance.widget.RichWidgetsUpdater
 import com.personal.garminglance.worker.GarminSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -76,9 +76,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val placedIds = GarminSyncWorker.activeWidgetIds(getApplication())
             _activeWidgetIds.value = placedIds
-            val updated = repository.testConnectionAndRefresh(placedIds)
+            val timeline = repository.getState().settings.recentTimelineDays
+            val updated = repository.refreshRichHealth(daysBack = timeline.coerceAtLeast(7))
+            if (placedIds.isNotEmpty()) {
+                repository.refreshWidgets(placedIds, markRefreshing = true)
+            }
             repository.refreshActivityTypesIfNeeded()
-            GarminGlanceWidget().updateAllSafe(getApplication())
+            RichWidgetsUpdater.updateAll(getApplication())
 
             _isTesting.value = false
             val anyAuthFail = updated.lastDiagnostics.any { !it.ok && (it.statusCode == 401 || it.statusCode == 403) }
@@ -98,44 +102,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.removeApiKey()
             _maskedKeyHint.value = null
             _statusBanner.value = UiMessage("API key removed from this device.", isError = false)
-            GarminGlanceWidget().updateAllSafe(getApplication())
+            RichWidgetsUpdater.updateAll(getApplication())
         }
     }
 
-    fun updateUnitSystem(unitSystem: UnitSystem) {
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
-            repository.updateSettings { it.copy(unitSystem = unitSystem) }
-            GarminGlanceWidget().updateAllSafe(getApplication())
+            val updated = repository.updateSettings(transform)
+            GarminSyncWorker.scheduleFromSettings(getApplication(), forceUpdate = true)
+            val placedIds = GarminSyncWorker.activeWidgetIds(getApplication())
+            if (placedIds.isNotEmpty()) {
+                repository.refreshWidgets(placedIds, markRefreshing = false)
+            }
+            RichWidgetsUpdater.updateAll(getApplication())
         }
     }
 
     fun updateSyncInterval(intervalMinutes: Int) {
         viewModelScope.launch {
-            repository.updateSettings { it.copy(syncIntervalMinutes = intervalMinutes) }
-            GarminSyncWorker.schedulePeriodic(getApplication(), intervalMinutes, forceUpdate = true)
+            val updated = repository.updateSettings { it.copy(syncIntervalMinutes = intervalMinutes) }
+            val requireNetwork = updated.settings.dataSources.mode == com.personal.garminglance.data.DataSourceMode.API_ONLY
+            GarminSyncWorker.schedulePeriodic(getApplication(), intervalMinutes, forceUpdate = true, requireNetwork = requireNetwork)
         }
     }
 
     fun saveWidgetConfig(config: WidgetConfig) {
         viewModelScope.launch {
             repository.saveWidgetConfig(config)
-            GarminGlanceWidget().updateAllSafe(getApplication())
+            RichWidgetsUpdater.updateAll(getApplication())
             if (config.tiles.isNotEmpty()) {
                 repository.refreshWidgets(listOf(config.appWidgetId), markRefreshing = true)
-                GarminGlanceWidget().updateAllSafe(getApplication())
+                RichWidgetsUpdater.updateAll(getApplication())
             }
         }
     }
 
     fun refreshAllWidgetsNow() {
         viewModelScope.launch {
+            _isTesting.value = true
             val placedIds = GarminSyncWorker.activeWidgetIds(getApplication())
             _activeWidgetIds.value = placedIds
+            val timeline = repository.getState().settings.recentTimelineDays
+            repository.refreshRichHealth(daysBack = timeline.coerceAtLeast(7))
             if (placedIds.isNotEmpty()) {
                 repository.refreshWidgets(placedIds, markRefreshing = true)
-                GarminGlanceWidget().updateAllSafe(getApplication())
             }
+            RichWidgetsUpdater.updateAll(getApplication())
+            _isTesting.value = false
         }
+    }
+
+    fun onHealthConnectPermissionsUpdated() {
+        refreshAllWidgetsNow()
     }
 
     fun fetchExplorer(tiles: List<WidgetTileConfig>, timeFrame: TimeFrameSpec) {

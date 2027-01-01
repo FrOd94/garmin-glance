@@ -17,8 +17,136 @@ class GarminRepository(
     private val credentialStore = SecureCredentialStore(appContext)
     private val stateStore = AppStateStore(appContext)
     private val legacySnapshotStore = SnapshotStore(appContext)
+    private val healthConnectSource = HealthConnectSource(appContext)
 
     val appStateFlow: Flow<PersistedAppState> = stateStore.stateFlow
+
+    suspend fun healthConnectAvailable(): Boolean = healthConnectSource.isAvailable()
+
+    suspend fun healthConnectGranted(): Boolean = healthConnectSource.hasPermissions()
+
+    /**
+     * Merges Garmin Personal API + Health Connect (Garmin-filtered) + last Connect IQ watch snapshot
+     * into [RichHealthCache] powering Home, Health, Quick Settings Tile, alerts, and all 14 visual widgets.
+     */
+    suspend fun refreshRichHealth(daysBack: Int = 7): PersistedAppState {
+        val state = stateStore.getState()
+        val today = java.time.LocalDate.now()
+        val dates = (0L until daysBack.coerceIn(3, 14).toLong()).map { today.minusDays(it) }
+
+        var apiBundle: ParsedGarminDataBundle? = null
+        var newDiagnostics: List<EndpointDiagnostic>? = null
+        var tokenExpiry = state.tokenExpiresAtEpochSeconds
+        var errorMsg: String? = null
+
+        val apiKey = credentialStore.getApiKey()
+        if (state.settings.dataSources.personalApiEnabled && !apiKey.isNullOrBlank()) {
+            val cached = credentialStore.getBearerToken(apiKey)
+            when (
+                val outcome = apiClient.fetchRichBundle(
+                    apiKey = apiKey,
+                    cachedToken = cached?.token,
+                    cachedExpiresAtEpochSeconds = cached?.expiresAtEpochSeconds,
+                    daysBack = daysBack,
+                    today = today,
+                    onTokenRefreshed = { t, e -> credentialStore.saveBearerToken(t, e, apiKey) },
+                )
+            ) {
+                is GarminApiClient.RichBundleOutcome.Success -> {
+                    apiBundle = outcome.bundle
+                    tokenExpiry = outcome.tokenExpiresAtEpochSeconds
+                    newDiagnostics = outcome.diagnostics
+                }
+                is GarminApiClient.RichBundleOutcome.AuthOrTempError -> {
+                    if (outcome.isAuth) credentialStore.clearBearerToken()
+                    errorMsg = outcome.message
+                    newDiagnostics = outcome.diagnostics
+                }
+            }
+        }
+
+        val hcResult = if (state.settings.dataSources.healthConnectEnabled) {
+            healthConnectSource.readRecent(daysBack = daysBack, today = today)
+        } else {
+            HealthConnectReadResult(
+                available = healthConnectSource.isAvailable(),
+                granted = false,
+            )
+        }
+
+        val apiWorkouts = apiBundle?.activities
+            ?.sortedByDescending { it.date }
+            ?.take(20)
+            ?.mapIndexed { idx, act ->
+                val prettyType = act.typeKey.replace("_", " ")
+                    .split(" ")
+                    .joinToString(" ") { p -> p.replaceFirstChar { it.titlecase(java.util.Locale.US) } }
+                WorkoutSummary(
+                    id = act.id?.toString() ?: "api_${act.date}_$idx",
+                    title = prettyType,
+                    typeKey = act.typeKey,
+                    dateIso = act.date.toString(),
+                    distanceMeters = act.distanceMeters,
+                    durationSeconds = act.durationSeconds,
+                    calories = act.calories,
+                    elevationMeters = act.elevationGainMeters,
+                    source = DataSourceKind.PERSONAL_API,
+                )
+            }.orEmpty()
+
+        val combinedWorkouts = (apiWorkouts + hcResult.workouts)
+            .distinctBy { "${it.dateIso}_${it.typeKey}_${it.durationSeconds?.toInt()}" }
+            .sortedByDescending { it.dateIso }
+            .take(20)
+
+        val gotAnyData = apiBundle != null || hcResult.days.isNotEmpty() || state.richHealth.lastWatchSnapshot != null
+        val now = nowMillis()
+
+        val updated = stateStore.update { current ->
+            val apiUpdatedAt = if (apiBundle != null) now else current.richHealth.lastApiUpdatedEpochMillis
+            val merged = if (gotAnyData) {
+                SourcePriorityMerger.mergeDays(
+                    dates = dates,
+                    apiBundle = apiBundle,
+                    healthConnectDays = hcResult.days,
+                    watchSnapshot = current.richHealth.lastWatchSnapshot,
+                    goals = current.settings.goals,
+                    today = today,
+                    settings = current.settings.dataSources,
+                    apiUpdatedAtMillis = apiUpdatedAt,
+                )
+            } else current.richHealth.daysByIso
+
+            val nextCache = current.richHealth.copy(
+                daysByIso = current.richHealth.daysByIso + merged,
+                recentWorkouts = if (combinedWorkouts.isNotEmpty()) combinedWorkouts else current.richHealth.recentWorkouts,
+                healthConnectAvailable = hcResult.available,
+                healthConnectGranted = hcResult.granted,
+                lastUpdatedEpochMillis = if (apiBundle != null || hcResult.days.isNotEmpty()) now else current.richHealth.lastUpdatedEpochMillis,
+                lastApiUpdatedEpochMillis = apiUpdatedAt,
+                lastError = errorMsg,
+                isStale = errorMsg != null && current.richHealth.daysByIso.isNotEmpty(),
+            )
+            current.copy(
+                richHealth = nextCache,
+                tokenExpiresAtEpochSeconds = tokenExpiry,
+                lastDiagnostics = newDiagnostics ?: current.lastDiagnostics,
+                lastGlobalSyncEpochMillis = if (gotAnyData) now else current.lastGlobalSyncEpochMillis,
+            )
+        }
+
+        // Evaluate optional alerts safely
+        runCatching {
+            com.personal.garminglance.notifications.WatchAlertNotifier.evaluateAndNotify(
+                context = appContext,
+                todayMetrics = updated.richHealth.today(),
+                lastUpdatedEpochMillis = updated.richHealth.lastUpdatedEpochMillis,
+                nowMillis = now,
+            )
+        }
+
+        return updated
+    }
 
     fun hasApiKey(): Boolean = credentialStore.hasApiKey()
 
@@ -157,27 +285,43 @@ class GarminRepository(
     ): PersistedAppState {
         val state = stateStore.getState()
         val apiKey = credentialStore.getApiKey()
-        if (apiKey.isNullOrBlank()) {
-            return stateStore.update { current ->
-                val updatedStates = current.widgetStates.toMutableMap()
-                for (id in targetWidgetIds) {
-                    val prev = updatedStates[id.toString()] ?: WidgetRenderState(id)
-                    updatedStates[id.toString()] = prev.copy(
-                        hasKeyConfigured = false,
-                        needsNewKey = true,
-                        isRefreshing = false,
-                        errorMessage = "Paste your Garmin Personal API key to connect.",
-                    )
-                }
-                current.copy(widgetStates = updatedStates)
-            }
-        }
-
+        val apiEnabled = state.settings.dataSources.effectiveApiEnabled()
         val configsToSync = targetWidgetIds.mapNotNull { id ->
             state.configFor(id)?.takeIf { it.tiles.isNotEmpty() }
         }
         if (configsToSync.isEmpty()) {
             return state
+        }
+
+        // Watch-only mode or missing API key: populate all Custom Grid widgets cleanly from Watch Bridge + Health Connect!
+        if (!apiEnabled || apiKey.isNullOrBlank()) {
+            val now = nowMillis()
+            return stateStore.update { current ->
+                val updatedStates = current.widgetStates.toMutableMap()
+                for (cfg in configsToSync) {
+                    val values = cfg.tiles.associate { tile ->
+                        tile.id to MetricAggregator.computeFromRichCache(
+                            tile = tile,
+                            widgetDefaultTimeFrame = cfg.defaultTimeFrame,
+                            richHealth = current.richHealth,
+                            goals = current.settings.goals,
+                            dataSources = current.settings.dataSources,
+                        )
+                    }
+                    updatedStates[cfg.appWidgetId.toString()] = WidgetRenderState(
+                        appWidgetId = cfg.appWidgetId,
+                        valuesByTileId = values,
+                        lastUpdatedEpochMillis = current.richHealth.lastUpdatedEpochMillis ?: if (values.values.any { it.hasValue }) now else null,
+                        isStale = false,
+                        isRefreshing = false,
+                        needsNewKey = apiEnabled && apiKey.isNullOrBlank(),
+                        hasKeyConfigured = !apiKey.isNullOrBlank(),
+                        errorMessage = if (apiEnabled && apiKey.isNullOrBlank()) "Paste your Garmin Personal API key or switch to Watch Only." else null,
+                        lastSourceBadge = if (current.richHealth.lastWatchSnapshot != null) "⌚" else null,
+                    )
+                }
+                current.copy(widgetStates = updatedStates)
+            }
         }
 
         if (markRefreshing) {
@@ -202,6 +346,9 @@ class GarminRepository(
             cachedExpiresAtEpochSeconds = cached?.expiresAtEpochSeconds,
             tileRequests = allTileRequests,
             unitSystem = state.settings.unitSystem,
+            richHealth = state.richHealth,
+            goals = state.settings.goals,
+            dataSources = state.settings.dataSources,
             onTokenRefreshed = { newToken, newExpiry ->
                 credentialStore.saveBearerToken(newToken, newExpiry, apiKey)
             },
@@ -225,6 +372,10 @@ class GarminRepository(
                             needsNewKey = false,
                             hasKeyConfigured = true,
                             errorMessage = outcome.partialErrorMessage,
+                            lastSourceBadge = if (
+                                current.settings.dataSources.effectiveWatchEnabled() &&
+                                SourcePriorityMerger.shouldPreferWatch(current.richHealth.lastWatchSnapshot?.receivedAtEpochMillis, now)
+                            ) "⌚" else "☁",
                         )
                     }
                     current.copy(
@@ -232,6 +383,7 @@ class GarminRepository(
                         lastDiagnostics = outcome.diagnostics,
                         tokenExpiresAtEpochSeconds = outcome.tokenExpiresAtEpochSeconds,
                         lastGlobalSyncEpochMillis = now,
+                        richHealth = current.richHealth.copy(lastApiUpdatedEpochMillis = now),
                     )
                 }
             }

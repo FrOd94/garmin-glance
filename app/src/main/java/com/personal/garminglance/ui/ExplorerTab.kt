@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personal.garminglance.data.ActivityTypeOption
+import com.personal.garminglance.data.DataSourceSettings
 import com.personal.garminglance.data.EndpointDiagnostic
 import com.personal.garminglance.data.MetricCategory
 import com.personal.garminglance.data.MetricType
@@ -63,10 +64,12 @@ fun ExplorerTab(
     uiState: ExplorerUiState,
     unitSystem: UnitSystem,
     activityTypes: List<ActivityTypeOption>,
+    dataSourceSettings: DataSourceSettings = DataSourceSettings(),
     onFetch: (List<WidgetTileConfig>, TimeFrameSpec) -> Unit,
 ) {
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf(MetricCategory.DAILY_WELLNESS) }
+    var showUnavailable by remember { mutableStateOf(false) }
     var selectedMetrics by remember { mutableStateOf(setOf(MetricType.STEPS, MetricType.DISTANCE, MetricType.RESTING_HR)) }
     var timeFrame by remember {
         mutableStateOf(
@@ -131,16 +134,27 @@ fun ExplorerTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("1. Choose Metrics (${selectedMetrics.size})", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-                    if (selectedMetrics.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Clear",
-                            fontSize = 12.sp,
-                            color = AppColors.Error,
+                            text = if (showUnavailable) "Hide unavail." else "Show all",
+                            fontSize = 11.sp,
+                            color = AppColors.Distance,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { selectedMetrics = emptySet() }
+                                .clickable { showUnavailable = !showUnavailable }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
+                        if (selectedMetrics.isNotEmpty()) {
+                            Text(
+                                text = "Clear",
+                                fontSize = 12.sp,
+                                color = AppColors.Error,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { selectedMetrics = emptySet() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
 
@@ -160,7 +174,16 @@ fun ExplorerTab(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MetricType.byCategory(selectedCategory).chunked(2).forEach { pair ->
+                    val visibleMetrics = MetricType.byCategory(selectedCategory)
+                        .filter { showUnavailable || it.isAvailableFor(dataSourceSettings) }
+                    if (visibleMetrics.isEmpty()) {
+                        Text(
+                            text = "No metrics available in ${dataSourceSettings.mode.label} mode here.",
+                            fontSize = 11.sp,
+                            color = AppColors.TextMuted,
+                        )
+                    }
+                    visibleMetrics.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),

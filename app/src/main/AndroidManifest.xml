@@ -3,6 +3,25 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Health Connect read permissions (strictly filtered to Garmin Connect origin in code) -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_FLOORS_CLIMBED" />
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
 
     <application
         android:name=".GarminGlanceApp"
@@ -25,7 +44,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
         </activity>
+
+        <!-- Android 14+ Health Connect privacy policy alias -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".widget.WidgetConfigActivity"
@@ -37,6 +71,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Quick Settings Tile: Body Battery at a glance, tap to sync -->
+        <service
+            android:name=".tile.GarminGlanceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_battery"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Midnight / time-change widget rollover receiver -->
+        <receiver
+            android:name=".widget.WidgetTimeChangeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Existing customizable grid widget -->
         <receiver
             android:name=".widget.GarminGlanceWidgetReceiver"
             android:exported="true"
@@ -48,5 +106,78 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/garmin_widget_info" />
         </receiver>
+
+        <!-- 10 Rich Home Screen Visual Widgets -->
+        <receiver android:name=".widget.TripleRingsWidgetReceiver" android:exported="true" android:label="@string/widget_triple_rings_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.BodyBatteryWidgetReceiver" android:exported="true" android:label="@string/widget_body_battery_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.SleepHypnogramWidgetReceiver" android:exported="true" android:label="@string/widget_sleep_hypno_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.SleepDebtWidgetReceiver" android:exported="true" android:label="@string/widget_sleep_debt_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_square" />
+        </receiver>
+
+        <receiver android:name=".widget.StressTimelineWidgetReceiver" android:exported="true" android:label="@string/widget_stress_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.RecoveryReadinessWidgetReceiver" android:exported="true" android:label="@string/widget_recovery_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.ActivityPulseWidgetReceiver" android:exported="true" android:label="@string/widget_activity_pulse_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.WatchBatteryWidgetReceiver" android:exported="true" android:label="@string/widget_watch_battery_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_square" />
+        </receiver>
+
+        <receiver android:name=".widget.MorningBriefWidgetReceiver" android:exported="true" android:label="@string/widget_morning_brief_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wide" />
+        </receiver>
+
+        <receiver android:name=".widget.DailyMotionWidgetReceiver" android:exported="true" android:label="@string/widget_daily_motion_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_square" />
+        </receiver>
+
+        <!-- 4 Compact Lock Screen Widgets -->
+        <receiver android:name=".widget.LockBodyBatteryWidgetReceiver" android:exported="true" android:label="@string/widget_lock_bb_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_lock" />
+        </receiver>
+
+        <receiver android:name=".widget.LockStepsWidgetReceiver" android:exported="true" android:label="@string/widget_lock_steps_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_lock" />
+        </receiver>
+
+        <receiver android:name=".widget.LockRecoveryWidgetReceiver" android:exported="true" android:label="@string/widget_lock_recovery_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_lock" />
+        </receiver>
+
+        <receiver android:name=".widget.LockStressWidgetReceiver" android:exported="true" android:label="@string/widget_lock_stress_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_lock" />
+        </receiver>
+
     </application>
 </manifest>

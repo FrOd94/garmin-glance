@@ -75,6 +75,7 @@ class GarminGlanceWidget : GlanceAppWidget() {
             appState.stateFor(appWidgetId) ?: WidgetRenderState(appWidgetId)
         } else WidgetRenderState(AppWidgetManager.INVALID_APPWIDGET_ID)
         val unitSystem = appState.settings.unitSystem
+        val palette = WidgetPaletteProvider.resolve(context, appState.settings.useWallpaperColors)
 
         provideContent {
             val size = LocalSize.current
@@ -97,6 +98,7 @@ class GarminGlanceWidget : GlanceAppWidget() {
                 config = config,
                 renderState = renderState,
                 unitSystem = unitSystem,
+                palette = palette,
                 isCompact = isCompact,
                 maxStaticRows = maxStaticRows,
                 editIntent = editIntent,
@@ -142,6 +144,7 @@ private fun WidgetRoot(
     config: WidgetConfig?,
     renderState: WidgetRenderState,
     unitSystem: UnitSystem,
+    palette: WidgetColorPalette,
     isCompact: Boolean,
     maxStaticRows: Int,
     editIntent: Intent,
@@ -153,7 +156,7 @@ private fun WidgetRoot(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg))
+            .background(palette.background)
             .cornerRadius(22.dp)
             .padding(outerPad),
     ) {
@@ -348,12 +351,13 @@ private fun WidgetHeader(
         else -> WidgetColors.Muted
     }
 
+    val badge = renderState.lastSourceBadge?.let { "$it " } ?: ""
     val statusText = when {
         renderState.isRefreshing -> "Updating…"
         renderState.needsNewKey -> "Key rejected • tap edit"
         renderState.lastUpdatedEpochMillis == null -> title.ifBlank { "Garmin Glance" }
-        title.isNotBlank() && !renderState.isStale -> "$title • ${renderState.formattedLastUpdated().removePrefix("Updated ")}"
-        else -> renderState.formattedLastUpdated()
+        title.isNotBlank() && !renderState.isStale -> "$title • $badge${renderState.formattedLastUpdated().removePrefix("Updated ")}"
+        else -> "$badge${renderState.formattedLastUpdated()}"
     }
 
     val btnSize = if (isCompact) 24.dp else 28.dp

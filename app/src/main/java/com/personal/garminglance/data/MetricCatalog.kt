@@ -22,6 +22,8 @@ enum class MetricCategory(val label: String, val shortLabel: String) {
 
 @Serializable
 enum class MetricEndpoint(val displayName: String, val isSingleDay: Boolean = false) {
+    WATCH_BRIDGE("Watch Bridge (CIQ)", isSingleDay = true),
+    COMPUTED("Computed on device", isSingleDay = true),
     SLEEP_DAILY("dailySleep", isSingleDay = true),
     SLEEP_SUMMARIES("dailySleepSummaries", isSingleDay = false),
     DAILY_SUMMARIES("v2/dailysummaries", isSingleDay = false),
@@ -53,8 +55,25 @@ enum class AggregationType(val label: String, val shortLabel: String) {
 
 @Serializable
 enum class UnitSystem(val label: String) {
-    METRIC("Metric (km, kg, m, mL)"),
-    IMPERIAL("Imperial (mi, lbs, ft, oz)"),
+    SYSTEM("Follows phone system"),
+    METRIC("Metric (km, kg, m, mL, °C)"),
+    IMPERIAL("Imperial (mi, lbs, ft, oz, °F)");
+
+    fun resolve(locale: Locale = Locale.getDefault()): UnitSystem {
+        if (this != SYSTEM) return this
+        val country = locale.country.uppercase(Locale.US)
+        return if (country in setOf("US", "LR", "MM")) IMPERIAL else METRIC
+    }
+}
+
+@Serializable
+enum class MetricSourceAvailability(val badge: String) {
+    WATCH_ONLY("Watch"),
+    API_ONLY("API"),
+    WATCH_OR_API("Watch/API"),
+    API_OR_HC("API/HC"),
+    WATCH_OR_HC("Watch/HC"),
+    COMPUTED("Computed"),
 }
 
 @Serializable
@@ -74,6 +93,9 @@ enum class MetricValueKind {
     AGE_YEARS,
     DAYS,
     BMI,
+    MINUTES,
+    HOURS,
+    RESPIRATION,
     TEXT,
 }
 
@@ -671,7 +693,175 @@ enum class MetricType(
         primaryEndpoint = MetricEndpoint.MENSTRUAL_SUMMARY,
         accentHex = 0xFFFB7185,
         isSingleDayOnly = true,
+    ),
+
+    // Connect IQ Watch Bridge & Computed Metrics
+    WATCH_BATTERY(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Watch Battery",
+        shortLabel = "WATCH BATT",
+        valueKind = MetricValueKind.PERCENT,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFF34D399,
+        isSingleDayOnly = true,
+    ),
+    TIME_TO_RECOVERY(
+        category = MetricCategory.RECOVERY_FITNESS,
+        displayName = "Time to Recovery",
+        shortLabel = "REC TIME",
+        valueKind = MetricValueKind.HOURS,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFF34D399,
+        isSingleDayOnly = true,
+    ),
+    MOVE_BAR(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Move Bar Level",
+        shortLabel = "MOVE BAR",
+        valueKind = MetricValueKind.COUNT,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFFF59E0B,
+        isSingleDayOnly = true,
+    ),
+    FLOORS_CLIMBED(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Floors Climbed",
+        shortLabel = "FLOORS",
+        valueKind = MetricValueKind.COUNT,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFF8B7CF6,
+        isSingleDayOnly = true,
+    ),
+    ACTIVE_MINUTES_DAY(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Active Minutes (Day)",
+        shortLabel = "ACTIVE MIN",
+        valueKind = MetricValueKind.MINUTES,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFFFB923C,
+        isSingleDayOnly = true,
+    ),
+    ACTIVE_MINUTES_WEEK(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Active Minutes (Week)",
+        shortLabel = "WEEK MIN",
+        valueKind = MetricValueKind.MINUTES,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFFF97316,
+        isSingleDayOnly = true,
+    ),
+    RESPIRATION_RATE(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Respiration Rate",
+        shortLabel = "RESP",
+        valueKind = MetricValueKind.RESPIRATION,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.WATCH_BRIDGE,
+        accentHex = 0xFF38BDF8,
+        isSingleDayOnly = true,
+    ),
+    BODY_BATTERY_MIN(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Body Battery (Min)",
+        shortLabel = "BB LOW",
+        valueKind = MetricValueKind.SCORE_100,
+        defaultAggregation = AggregationType.MIN,
+        allowedAggregations = listOf(AggregationType.MIN, AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.DAILY_SUMMARIES,
+        secondaryEndpoints = listOf(MetricEndpoint.BODY_BATTERY_REPORTS),
+        accentHex = 0xFFF87171,
+        isSingleDayOnly = true,
+    ),
+    BODY_BATTERY_MAX(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Body Battery (Max)",
+        shortLabel = "BB HIGH",
+        valueKind = MetricValueKind.SCORE_100,
+        defaultAggregation = AggregationType.MAX,
+        allowedAggregations = listOf(AggregationType.MAX, AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.DAILY_SUMMARIES,
+        secondaryEndpoints = listOf(MetricEndpoint.BODY_BATTERY_REPORTS),
+        accentHex = 0xFF34D399,
+        isSingleDayOnly = true,
+    ),
+    COMPUTED_RECOVERY_SCORE(
+        category = MetricCategory.RECOVERY_FITNESS,
+        displayName = "Recovery Score (Est.)",
+        shortLabel = "READINESS",
+        valueKind = MetricValueKind.SCORE_100,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.COMPUTED,
+        accentHex = 0xFF34D399,
+        isSingleDayOnly = true,
+    ),
+    COMPUTED_ACTIVITY_SCORE(
+        category = MetricCategory.DAILY_WELLNESS,
+        displayName = "Activity Score (Est.)",
+        shortLabel = "ACT SCORE",
+        valueKind = MetricValueKind.SCORE_100,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.COMPUTED,
+        accentHex = 0xFFFB923C,
+        isSingleDayOnly = true,
+    ),
+    SLEEP_DEBT(
+        category = MetricCategory.SLEEP,
+        displayName = "Sleep Debt (7-day)",
+        shortLabel = "SLEEP DEBT",
+        valueKind = MetricValueKind.DURATION_SECONDS,
+        defaultAggregation = AggregationType.LATEST,
+        allowedAggregations = listOf(AggregationType.LATEST),
+        primaryEndpoint = MetricEndpoint.SLEEP_SUMMARIES,
+        accentHex = 0xFFC084FC,
+        isSingleDayOnly = true,
     );
+
+    val sourceAvailability: MetricSourceAvailability
+        get() = when (this) {
+            WATCH_BATTERY, TIME_TO_RECOVERY, MOVE_BAR, ACTIVE_MINUTES_DAY, ACTIVE_MINUTES_WEEK, RESPIRATION_RATE ->
+                MetricSourceAvailability.WATCH_ONLY
+            FLOORS_CLIMBED -> MetricSourceAvailability.WATCH_OR_HC
+            COMPUTED_RECOVERY_SCORE, COMPUTED_ACTIVITY_SCORE -> MetricSourceAvailability.COMPUTED
+            STEPS, DISTANCE, TOTAL_CALORIES, STRESS_AVG, STRESS_MAX, BODY_BATTERY_LATEST,
+            BODY_BATTERY_MIN, BODY_BATTERY_MAX, MIN_HR, MAX_HR, SPO2_AVG ->
+                MetricSourceAvailability.WATCH_OR_API
+            SLEEP_DURATION, SLEEP_DEEP, SLEEP_LIGHT, SLEEP_REM, SLEEP_AWAKE, SLEEP_DEBT, RESTING_HR, ACTIVE_CALORIES ->
+                MetricSourceAvailability.API_OR_HC
+            else -> MetricSourceAvailability.API_ONLY
+        }
+
+    fun isAvailableFor(settings: DataSourceSettings): Boolean = when (sourceAvailability) {
+        MetricSourceAvailability.WATCH_ONLY -> settings.effectiveWatchEnabled()
+        MetricSourceAvailability.API_ONLY -> settings.effectiveApiEnabled()
+        MetricSourceAvailability.WATCH_OR_API -> settings.effectiveWatchEnabled() || settings.effectiveApiEnabled()
+        MetricSourceAvailability.API_OR_HC -> settings.effectiveApiEnabled() || settings.effectiveHcEnabled()
+        MetricSourceAvailability.WATCH_OR_HC -> settings.effectiveWatchEnabled() || settings.effectiveHcEnabled()
+        MetricSourceAvailability.COMPUTED -> settings.effectiveWatchEnabled() || settings.effectiveApiEnabled() || settings.effectiveHcEnabled()
+    }
+
+    fun missingRequirementHint(): String = when (sourceAvailability) {
+        MetricSourceAvailability.WATCH_ONLY -> "Needs Watch Bridge"
+        MetricSourceAvailability.API_ONLY -> "Needs Personal API"
+        MetricSourceAvailability.WATCH_OR_API -> "Needs Watch or API"
+        MetricSourceAvailability.API_OR_HC -> "Needs API or Health Connect"
+        MetricSourceAvailability.WATCH_OR_HC -> "Needs Watch or Health Connect"
+        MetricSourceAvailability.COMPUTED -> "Needs any data source"
+    }
 
     companion object {
         fun byCategory(category: MetricCategory): List<MetricType> =
@@ -708,20 +898,21 @@ object MetricFormatter {
 
         val v = numericValue ?: return FormattedMetric(MISSING)
         if (!v.isFinite()) return FormattedMetric(MISSING)
+        val resolvedUnit = unitSystem.resolve()
 
         return when (metric.valueKind) {
             MetricValueKind.COUNT -> FormattedMetric(
                 NumberFormat.getIntegerInstance(Locale.US).format(v.roundToInt())
             )
             MetricValueKind.DISTANCE_METERS -> {
-                if (unitSystem == UnitSystem.IMPERIAL) {
+                if (resolvedUnit == UnitSystem.IMPERIAL) {
                     FormattedMetric(String.format(Locale.US, "%.1f", v / METERS_PER_MILE), " mi")
                 } else {
                     FormattedMetric(String.format(Locale.US, "%.1f", v / 1000.0), " km")
                 }
             }
             MetricValueKind.ELEVATION_METERS -> {
-                if (unitSystem == UnitSystem.IMPERIAL) {
+                if (resolvedUnit == UnitSystem.IMPERIAL) {
                     FormattedMetric(NumberFormat.getIntegerInstance(Locale.US).format((v * FEET_PER_METER).roundToInt()), " ft")
                 } else {
                     FormattedMetric(NumberFormat.getIntegerInstance(Locale.US).format(v.roundToInt()), " m")
@@ -753,7 +944,7 @@ object MetricFormatter {
                 "%",
             )
             MetricValueKind.VOLUME_ML -> {
-                if (unitSystem == UnitSystem.IMPERIAL) {
+                if (resolvedUnit == UnitSystem.IMPERIAL) {
                     FormattedMetric(String.format(Locale.US, "%.0f", v / ML_PER_FL_OZ), " oz")
                 } else if (v >= 1000.0) {
                     FormattedMetric(String.format(Locale.US, "%.2f", v / 1000.0), " L")
@@ -763,7 +954,7 @@ object MetricFormatter {
             }
             MetricValueKind.WEIGHT_GRAMS -> {
                 val prefix = if (metric == MetricType.WEIGHT_GOAL_DIFF && v > 0) "+" else ""
-                if (unitSystem == UnitSystem.IMPERIAL) {
+                if (resolvedUnit == UnitSystem.IMPERIAL) {
                     FormattedMetric(prefix + String.format(Locale.US, "%.1f", v / GRAMS_PER_LB), " lbs")
                 } else {
                     FormattedMetric(prefix + String.format(Locale.US, "%.1f", v / 1000.0), " kg")
@@ -783,6 +974,9 @@ object MetricFormatter {
                 }
             }
             MetricValueKind.BMI -> FormattedMetric(String.format(Locale.US, "%.1f", v))
+            MetricValueKind.MINUTES -> FormattedMetric(v.roundToInt().toString(), " min")
+            MetricValueKind.HOURS -> FormattedMetric(v.roundToInt().toString(), "h")
+            MetricValueKind.RESPIRATION -> FormattedMetric(String.format(Locale.US, "%.1f", v), " br/m")
             MetricValueKind.TEXT -> FormattedMetric(MISSING)
         }
     }

@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application
+        id="d4e7c8a1b2f34918a6d5e0c2b3f47891"
+        type="watch-app"
+        name="@Strings.AppName"
+        entry="GarminGlanceBridgeApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        minApiLevel="4.1.0">
+
+        <iq:products>
+            <iq:product id="fenix847mm"/>
+        </iq:products>
+
+        <iq:permissions>
+            <iq:uses-permission id="Background"/>
+            <iq:uses-permission id="Communications"/>
+            <iq:uses-permission id="SensorHistory"/>
+        </iq:permissions>
+
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>
