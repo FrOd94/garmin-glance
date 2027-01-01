@@ -32,7 +32,7 @@ data class WatchBridgeStatus(
  */
 object ConnectIqBridge {
     /** Must match `id` in `connect-iq/manifest.xml` (hyphenated). */
-    const val WATCH_APP_UUID = "d4e7c8a1-b2f3-4918-a6d5-e0c2b3f47891"
+    const val WATCH_APP_UUID = "4215151e-46e4-48cd-baca-608d42bf1643"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var connectIq: ConnectIQ? = null
