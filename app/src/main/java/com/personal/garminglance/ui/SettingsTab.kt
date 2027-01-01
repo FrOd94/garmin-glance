@@ -237,6 +237,18 @@ fun SettingsTab(
                         Text(if (maskedKeyHint != null && apiKeyInput.isBlank()) "Test Connection & Sync" else "Save Key & Test Connection", fontWeight = FontWeight.Bold)
                     }
                 }
+                if (maskedKeyHint != null && !settings.dataSources.effectiveApiEnabled()) {
+                    Text(
+                        text = "Personal API is currently off in Data Sources (${settings.dataSources.mode.label}). Tap here to enable it.",
+                        color = AppColors.Warning,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showSourcesDialog = true }
+                            .padding(vertical = 2.dp),
+                    )
+                }
                 statusBanner?.let { banner ->
                     Text(
                         text = banner.text,
@@ -332,7 +344,7 @@ fun SettingsTab(
                 RowDivider()
                 SettingsRow(
                     title = "Data Sources",
-                    subtitle = "Mode: ${settings.dataSources.mode.label} • ${settings.dataSources.mode.description}",
+                    subtitle = dataSourcesSummary(settings.dataSources),
                     onClick = { showSourcesDialog = true },
                 )
                 RowDivider()
@@ -606,7 +618,13 @@ private fun DataSourcesDialog(initial: DataSourceSettings, onDismiss: () -> Unit
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { mode = m },
+                            .clickable {
+                                if (m == DataSourceMode.HYBRID && mode != DataSourceMode.HYBRID) {
+                                    api = true
+                                    watch = true
+                                }
+                                mode = m
+                            },
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(m.label, color = if (mode == m) AppColors.Distance else AppColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -639,6 +657,19 @@ private fun DataSourcesDialog(initial: DataSourceSettings, onDismiss: () -> Unit
             }) { Text("Save", color = AppColors.Distance, fontWeight = FontWeight.Bold) }
         },
     )
+}
+
+private fun dataSourcesSummary(ds: DataSourceSettings): String {
+    if (ds.mode != DataSourceMode.HYBRID) {
+        return "Mode: ${ds.mode.label} • ${ds.mode.description}"
+    }
+    val active = buildList {
+        if (ds.watchBridgeEnabled) add("Watch")
+        if (ds.personalApiEnabled) add("API")
+        if (ds.healthConnectEnabled) add("Health Connect")
+    }
+    val detail = if (active.isEmpty()) "None enabled" else active.joinToString(" + ")
+    return "Mode: Hybrid • $detail"
 }
 
 @Composable

@@ -20,11 +20,11 @@ A personal-use Android app (**Kotlin, Jetpack Compose, Jetpack Glance, WorkManag
 
 1. Open the [**Releases**](https://github.com/FrOd94/garmin-glance/releases/latest) page on GitHub.
 2. Under **Assets**, download:
-   - **`garmin-glance-v2.0.1.apk`** (Android app — Android 8.0+ / API 26+)
+   - **`garmin-glance-v2.0.2.apk`** (Android app — Android 8.0+ / API 26+)
    - *(Companion watch app)* Install **Glance Bridge** from the Connect IQ Store (or optionally sideload **`GarminGlanceBridge-fenix847mm.prg`** into `GARMIN/APPS/` over USB).
 3. Verify download integrity (optional):
-   - **Windows (PowerShell):** `Get-FileHash .\garmin-glance-v2.0.1.apk -Algorithm SHA256`
-   - **macOS / Linux:** `sha256sum garmin-glance-v2.0.1.apk`
+   - **Windows (PowerShell):** `Get-FileHash .\garmin-glance-v2.0.2.apk -Algorithm SHA256`
+   - **macOS / Linux:** `sha256sum garmin-glance-v2.0.2.apk`
    - Compare with the SHA-256 checksum listed in the GitHub Release notes.
 4. Transfer or tap the `.apk` on your phone to install.
    - If prompted, allow **Install unknown apps** for your browser or Files app.

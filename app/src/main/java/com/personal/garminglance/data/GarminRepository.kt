@@ -40,7 +40,7 @@ class GarminRepository(
         var errorMsg: String? = null
 
         val apiKey = credentialStore.getApiKey()
-        if (state.settings.dataSources.personalApiEnabled && !apiKey.isNullOrBlank()) {
+        if (state.settings.dataSources.effectiveApiEnabled() && !apiKey.isNullOrBlank()) {
             val cached = credentialStore.getBearerToken(apiKey)
             when (
                 val outcome = apiClient.fetchRichBundle(
@@ -65,7 +65,7 @@ class GarminRepository(
             }
         }
 
-        val hcResult = if (state.settings.dataSources.healthConnectEnabled) {
+        val hcResult = if (state.settings.dataSources.effectiveHcEnabled()) {
             healthConnectSource.readRecent(daysBack = daysBack, today = today)
         } else {
             HealthConnectReadResult(
