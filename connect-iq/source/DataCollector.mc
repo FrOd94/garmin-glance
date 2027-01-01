@@ -8,11 +8,16 @@ import Toybox.Time;
 module DataCollector {
 
     function collectPayload() as Dictionary {
+        var devSettings = System.getDeviceSettings();
+        var modelId = (devSettings != null && devSettings has :partNumber && devSettings.partNumber != null)
+            ? devSettings.partNumber
+            : "garmin";
+
         var payload = {
             "v" => 1,
             "ts" => Time.now().value(),
-            "model" => "fenix847mm"
-        };
+            "model" => modelId
+        } as Dictionary;
 
         // 1. Watch battery & charging state
         var stats = System.getSystemStats();

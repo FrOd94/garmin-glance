@@ -6,10 +6,29 @@
         name="@Strings.AppName"
         entry="GarminGlanceBridgeApp"
         launcherIcon="@Drawables.LauncherIcon"
+        version="1.0.0"
         minApiLevel="4.1.0">
 
         <iq:products>
+            <!-- fēnix 8 series -->
+            <iq:product id="fenix843mm"/>
             <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8solar47mm"/>
+            <iq:product id="fenix8solar51mm"/>
+            <!-- fēnix 7 series -->
+            <iq:product id="fenix7"/>
+            <iq:product id="fenix7pro"/>
+            <iq:product id="fenix7xpro"/>
+            <!-- epix Gen 2 series -->
+            <iq:product id="epix2"/>
+            <iq:product id="epix2pro47mm"/>
+            <!-- Forerunner series -->
+            <iq:product id="fr265"/>
+            <iq:product id="fr965"/>
+            <iq:product id="fr970"/>
+            <!-- Venu & vívoactive -->
+            <iq:product id="venu3"/>
+            <iq:product id="vivoactive5"/>
         </iq:products>
 
         <iq:permissions>
