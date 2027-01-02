@@ -1,6 +1,6 @@
 # Garmin Glance — Personal Android App, Widgets & Connect IQ Bridge
 
-A personal-use Android app (**Kotlin, Jetpack Compose, Jetpack Glance, WorkManager, Health Connect**) plus a standalone **Garmin Connect IQ companion watch app** (`connect-iq/` for **`fenix 8 47mm`**). Connect directly from your phone via **Watch Bridge (Bluetooth)**, the official **Garmin Connect Personal API**, and **Health Connect (Garmin-only)** — no backend server, no Garmin password, and no subscriptions.
+A personal-use Android app (**Kotlin, Jetpack Compose, Jetpack Glance, WorkManager, Health Connect**) plus a standalone **Garmin Connect IQ companion watch app** (**[Glance Bridge](https://apps.garmin.com/apps/c0950781-31f0-4972-9c1e-d1230dbc55ce)** in `connect-iq/`, supporting **14 Garmin watch families**). Connect directly from your phone via **Watch Bridge (Bluetooth)**, the official **Garmin Connect Personal API**, and **Health Connect (Garmin-only)** — no backend server, no Garmin password, and no subscriptions.
 
 ---
 
@@ -20,11 +20,11 @@ A personal-use Android app (**Kotlin, Jetpack Compose, Jetpack Glance, WorkManag
 
 1. Open the [**Releases**](https://github.com/FrOd94/garmin-glance/releases/latest) page on GitHub.
 2. Under **Assets**, download:
-   - **`garmin-glance-v2.0.2.apk`** (Android app — Android 8.0+ / API 26+)
-   - *(Companion watch app)* Install **Glance Bridge** from the Connect IQ Store (or optionally sideload **`GarminGlanceBridge-fenix847mm.prg`** into `GARMIN/APPS/` over USB).
+   - **`garmin-glance-v2.1.0.apk`** (Android app — Android 8.0+ / API 26+)
+   - *(Companion watch app)* Install [**Glance Bridge** on the Connect IQ Store](https://apps.garmin.com/apps/c0950781-31f0-4972-9c1e-d1230dbc55ce) (or optionally sideload **`GarminGlanceBridge-fenix847mm.prg`** into `GARMIN/APPS/` over USB).
 3. Verify download integrity (optional):
-   - **Windows (PowerShell):** `Get-FileHash .\garmin-glance-v2.0.2.apk -Algorithm SHA256`
-   - **macOS / Linux:** `sha256sum garmin-glance-v2.0.2.apk`
+   - **Windows (PowerShell):** `Get-FileHash .\garmin-glance-v2.1.0.apk -Algorithm SHA256`
+   - **macOS / Linux:** `sha256sum garmin-glance-v2.1.0.apk`
    - Compare with the SHA-256 checksum listed in the GitHub Release notes.
 4. Transfer or tap the `.apk` on your phone to install.
    - If prompted, allow **Install unknown apps** for your browser or Files app.
@@ -62,10 +62,11 @@ Choose **Hybrid (Watch + API + Health Connect)**, **Watch Only (no API key neede
    - Backups, analytics, and secret logging are disabled (`allowBackup="false"`).
 3. *(Skip this step if using **Watch Only** mode!)*
 
-### 2. Install the Watch Bridge (Optional, for `fenix 8 47mm`)
-- Copy `GarminGlanceBridge-fenix847mm.prg` into your watch's `GARMIN/APPS/` folder over USB (or rebuild via `connect-iq\build.ps1`).
+### 2. Install the Watch Bridge (Connect IQ Store — 14 Watch Families)
+- Install [**Glance Bridge** from the Garmin Connect IQ Store](https://apps.garmin.com/apps/c0950781-31f0-4972-9c1e-d1230dbc55ce) (supports fēnix 8, fēnix 7, epix Gen 2, Forerunner 265/965/970, Venu 3, and vívoactive 5).
+- *Manual USB alternative (`fenix 8 47mm`):* copy `GarminGlanceBridge-fenix847mm.prg` into your watch's `GARMIN/APPS/` folder over USB (or rebuild via `connect-iq\build.ps1`).
 - Open **Glance Bridge** once on your watch to register the 5-minute background sync and send your first packet.
-- See [connect-iq/README.md](connect-iq/README.md) for details.
+- See [connect-iq/README.md](connect-iq/README.md) for the full supported device list and details.
 
 ### 3. Create a Custom Widget
 1. Open **Garmin Glance → Widgets** and tap **Add** on **Custom Grid Builder** (or any visual Home/Lock widget).
@@ -118,7 +119,7 @@ garmin-glance/
 │       ├── ui/                           # Home, Health, Widgets, Settings, Explorer, WidgetEditor
 │       ├── widget/                       # Custom Grid + 10 visual Home + 4 Lock widgets + Canvas charts
 │       └── worker/                       # Configurable periodic + immediate sync worker
-├── connect-iq/                           # Standalone Monkey C watch app for fenix 8 47mm
+├── connect-iq/                           # Standalone Monkey C watch app (14 Garmin watch families)
 │   ├── source/                           # DataCollector, Background ServiceDelegate, View, Delegate
 │   ├── build.ps1                         # Builds .prg & release-signed .iq
 │   └── README.md

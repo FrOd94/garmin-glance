@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,13 +62,19 @@ import com.personal.garminglance.R
 import com.personal.garminglance.data.AlertSettings
 import com.personal.garminglance.data.AppSettings
 import com.personal.garminglance.data.DataSourceMode
+import com.personal.garminglance.data.DataSourcePolicy
 import com.personal.garminglance.data.DataSourceSettings
 import com.personal.garminglance.data.EndpointDiagnostic
 import com.personal.garminglance.data.RichHealthCache
 import com.personal.garminglance.data.UnitSystem
+import com.personal.garminglance.data.UpdateCheckResult
+import com.personal.garminglance.data.UpdateChecker
 import com.personal.garminglance.data.UserGoals
 import com.personal.garminglance.bridge.ConnectIqBridge
 import com.personal.garminglance.tile.GarminGlanceTileService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsTab(
@@ -81,8 +90,15 @@ fun SettingsTab(
     onSyncIntervalChange: (Int) -> Unit,
     onRequestHealthConnectPermissions: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onExportBackup: suspend () -> String = { "" },
+    onImportBackup: suspend (String) -> Result<Int> = { Result.failure(IllegalStateException("Not configured")) },
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersionName = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.0.2" }
+            .getOrDefault("2.0.2")
+    }
     var apiKeyInput by remember { mutableStateOf("") }
     var revealKey by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
@@ -93,6 +109,48 @@ fun SettingsTab(
     var showWhereDataDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var tileMsg by remember { mutableStateOf<String?>(null) }
+    var backupMsg by remember { mutableStateOf<UiMessage?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val payload = onExportBackup()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open destination file.")
+                }
+            }.onSuccess {
+                backupMsg = UiMessage("Backup saved (API keys excluded for security).")
+            }.onFailure { err ->
+                backupMsg = UiMessage("Export failed: ${err.message}", isError = true)
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val raw = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Could not read selected file.")
+                }
+                onImportBackup(raw).getOrThrow()
+            }.onSuccess { count ->
+                backupMsg = UiMessage("Restored settings and $count widget layout(s).")
+            }.onFailure { err ->
+                backupMsg = UiMessage("Import failed: ${err.message}", isError = true)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -344,8 +402,85 @@ fun SettingsTab(
                 RowDivider()
                 SettingsRow(
                     title = "Data Sources",
-                    subtitle = dataSourcesSummary(settings.dataSources),
+                    subtitle = DataSourcePolicy.summarize(settings.dataSources),
                     onClick = { showSourcesDialog = true },
+                )
+                RowDivider()
+                SettingsRow(
+                    title = "Glance Bridge (Connect IQ Store)",
+                    subtitle = "Install or update the companion watch app on 14 watch families",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://apps.garmin.com/apps/c0950781-31f0-4972-9c1e-d1230dbc55ce"))
+                            )
+                        }
+                    },
+                )
+                RowDivider()
+                SettingsRow(
+                    title = "Backup & restore settings",
+                    subtitle = "Export/import preferences & widget layouts (API key never exported)",
+                    onClick = { exportLauncher.launch("garmin-glance-backup.json") },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("garmin-glance-backup.json") },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, AppColors.Border),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Export JSON", fontSize = 12.sp, color = AppColors.TextPrimary) }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, AppColors.Border),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Import JSON", fontSize = 12.sp, color = AppColors.Distance) }
+                }
+                backupMsg?.let { msg ->
+                    Text(
+                        text = msg.text,
+                        color = if (msg.isError) AppColors.Error else AppColors.Steps,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    )
+                }
+                RowDivider()
+                SettingsRow(
+                    title = "Check for app updates",
+                    subtitle = when (val res = updateResult) {
+                        null -> "Current version: v$currentVersionName • Checks GitHub Releases"
+                        is UpdateCheckResult.UpToDate -> "Up to date (v${res.currentVersion})"
+                        is UpdateCheckResult.UpdateAvailable -> "v${res.latestVersion} available — tap to open release"
+                        is UpdateCheckResult.Error -> "Check failed: ${res.message}"
+                    },
+                    trailing = {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AppColors.Distance)
+                        } else {
+                            Text(
+                                text = if (updateResult is UpdateCheckResult.UpdateAvailable) "Open" else "Check",
+                                color = if (updateResult is UpdateCheckResult.UpdateAvailable) AppColors.Steps else AppColors.Distance,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    onClick = {
+                        val avail = updateResult as? UpdateCheckResult.UpdateAvailable
+                        if (avail != null) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(avail.releaseUrl))) }
+                        } else if (!isCheckingUpdate) {
+                            scope.launch {
+                                isCheckingUpdate = true
+                                updateResult = UpdateChecker.checkLatestRelease(currentVersionName)
+                                isCheckingUpdate = false
+                            }
+                        }
+                    },
                 )
                 RowDivider()
                 SettingsRow(
@@ -497,7 +632,12 @@ private fun RowDivider() {
 }
 
 @Composable
-private fun SettingsRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun SettingsRow(
+    title: String,
+    subtitle: String,
+    trailing: @Composable (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -506,7 +646,12 @@ private fun SettingsRow(title: String, subtitle: String, onClick: () -> Unit) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
             Text(subtitle, fontSize = 12.sp, color = AppColors.TextMuted)
         }
-        Text("›", color = AppColors.TextMuted, fontSize = 20.sp)
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailing()
+        } else {
+            Text("›", color = AppColors.TextMuted, fontSize = 20.sp)
+        }
     }
 }
 
@@ -619,11 +764,14 @@ private fun DataSourcesDialog(initial: DataSourceSettings, onDismiss: () -> Unit
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                if (m == DataSourceMode.HYBRID && mode != DataSourceMode.HYBRID) {
-                                    api = true
-                                    watch = true
-                                }
-                                mode = m
+                                val next = DataSourcePolicy.switchMode(
+                                    DataSourceSettings(mode = mode, personalApiEnabled = api, healthConnectEnabled = hc, watchBridgeEnabled = watch),
+                                    m,
+                                )
+                                mode = next.mode
+                                api = next.personalApiEnabled
+                                hc = next.healthConnectEnabled
+                                watch = next.watchBridgeEnabled
                             },
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
@@ -657,19 +805,6 @@ private fun DataSourcesDialog(initial: DataSourceSettings, onDismiss: () -> Unit
             }) { Text("Save", color = AppColors.Distance, fontWeight = FontWeight.Bold) }
         },
     )
-}
-
-private fun dataSourcesSummary(ds: DataSourceSettings): String {
-    if (ds.mode != DataSourceMode.HYBRID) {
-        return "Mode: ${ds.mode.label} • ${ds.mode.description}"
-    }
-    val active = buildList {
-        if (ds.watchBridgeEnabled) add("Watch")
-        if (ds.personalApiEnabled) add("API")
-        if (ds.healthConnectEnabled) add("Health Connect")
-    }
-    val detail = if (active.isEmpty()) "None enabled" else active.joinToString(" + ")
-    return "Mode: Hybrid • $detail"
 }
 
 @Composable

@@ -1,6 +1,6 @@
 # Garmin Glance Bridge (Connect IQ Watch App)
 
-Standalone Monkey C companion watch app (`v1.0.0`, `minApiLevel="4.1.0"`) that transmits live watch-only metrics over Bluetooth to the **Garmin Glance** Android app:
+Standalone Monkey C companion watch app (`v1.0.0`, `minApiLevel="4.1.0"`) available on the [**Garmin Connect IQ Store**](https://apps.garmin.com/apps/c0950781-31f0-4972-9c1e-d1230dbc55ce) that transmits live watch-only metrics over Bluetooth to the **Garmin Glance** Android app:
 
 - Watch battery % & charging state
 - Time to Recovery (`hours`)

@@ -67,20 +67,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _maskedKeyHint.value = repository.getMaskedKeyHint()
                 // Saving a new Personal API key should immediately enable API syncing (preserving Watch/HC).
                 val currentSources = repository.getState().settings.dataSources
-                if (!currentSources.effectiveApiEnabled()) {
-                    repository.updateSettings { s ->
-                        s.copy(
-                            dataSources = s.dataSources.copy(
-                                mode = if (s.dataSources.mode == com.personal.garminglance.data.DataSourceMode.WATCH_ONLY) {
-                                    com.personal.garminglance.data.DataSourceMode.HYBRID
-                                } else {
-                                    s.dataSources.mode
-                                },
-                                personalApiEnabled = true,
-                                watchBridgeEnabled = true,
-                            )
-                        )
-                    }
+                val updatedSources = com.personal.garminglance.data.DataSourcePolicy.afterSavingNewApiKey(currentSources)
+                if (updatedSources != currentSources) {
+                    repository.updateSettings { s -> s.copy(dataSources = updatedSources) }
                 }
                 GarminSyncWorker.scheduleFromSettings(getApplication(), forceUpdate = true)
             } else if (!repository.hasApiKey()) {
@@ -111,19 +100,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             RichWidgetsUpdater.updateAll(getApplication())
 
             _isTesting.value = false
-            val diags = updated.lastDiagnostics
-            val anyAuthFail = diags.any { !it.ok && (it.statusCode == 401 || it.statusCode == 403) }
-            val anyFail = diags.any { !it.ok }
-            _statusBanner.value = when {
-                diags.isEmpty() -> UiMessage("No API calls were executed. Check Data Sources and try again.", isError = true)
-                anyAuthFail -> UiMessage("API key rejected by Garmin. Please generate and paste a new key.", isError = true)
-                anyFail && diags.none { it.ok && it.name != "Cached token" && it.name != "Token exchange" } ->
-                    UiMessage("Connection check failed. See diagnostics below.", isError = true)
-                anyFail -> UiMessage("Connected! Some endpoints returned warnings (see diagnostics).", isError = false)
-                else -> UiMessage("Connected to Garmin! Sync completed.", isError = false)
-            }
+            val outcome = com.personal.garminglance.data.DataSourcePolicy.evaluateApiSyncBanner(updated.lastDiagnostics)
+            _statusBanner.value = UiMessage(outcome.message, isError = outcome.isError)
         }
     }
+
+    suspend fun exportBackupJson(): String = repository.exportBackupJson()
+
+    suspend fun importBackupJson(rawJson: String): Result<Int> =
+        repository.importBackupJson(rawJson).onSuccess {
+            GarminSyncWorker.scheduleFromSettings(getApplication(), forceUpdate = true)
+            RichWidgetsUpdater.updateAll(getApplication())
+        }
 
     fun clearSavedKey() {
         viewModelScope.launch {

@@ -55,6 +55,8 @@ fun MainScreen(
     onFetchExplorer: (List<WidgetTileConfig>, TimeFrameSpec) -> Unit,
     onRequestHealthConnectPermissions: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onExportBackup: suspend () -> String,
+    onImportBackup: suspend (String) -> Result<Int>,
 ) {
     var selectedTab by remember { mutableIntStateOf(if (maskedKeyHint == null) 3 else 0) }
     var editingWidgetId by remember { mutableStateOf<Int?>(null) }
@@ -167,6 +169,8 @@ fun MainScreen(
                     onSyncIntervalChange = onSyncIntervalChange,
                     onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
                     onRequestNotificationPermission = onRequestNotificationPermission,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
                 )
             }
         }

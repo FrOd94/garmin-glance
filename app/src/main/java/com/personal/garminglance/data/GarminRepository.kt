@@ -457,4 +457,12 @@ class GarminRepository(
         stateStore.update { it.copy(lastDiagnostics = diags) }
         return outcome
     }
+
+    suspend fun exportBackupJson(): String = AppBackupManager.exportJson(stateStore.getState())
+
+    suspend fun importBackupJson(rawJson: String): Result<Int> =
+        AppBackupManager.parseBackup(rawJson).map { backup ->
+            stateStore.update { current -> AppBackupManager.applyBackup(current, backup) }
+            backup.widgetConfigs.size
+        }
 }

@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        onExportBackup = viewModel::exportBackupJson,
+                        onImportBackup = viewModel::importBackupJson,
                     )
                 }
             }
